@@ -140,6 +140,10 @@ msg=$(echo '{"tool_input":{"subagent_type":"scout","description":"找檔案"},"t
 check "背景 agent：派出時顯示 agent 與 model" '[ "$msg" = "🤖 scout → claude-haiku-x (找檔案)" ]'
 msg=$(echo '{"tool_input":{},"tool_response":{"status":"completed","agentType":"web-fetch","resolvedModel":"claude-opus-x"}}' | ah)
 check "前景 agent：沒有 subagent_type 時用 agentType" '[ "$msg" = "🤖 web-fetch → claude-opus-x" ]'
+msg=$(printf '%s' '{"tool_input":{"subagent_type":"","description":"a\nb\u001b[31m"},"tool_response":{"agentType":"web-fetch","resolvedModel":"m"}}' | ah)
+check "空的 subagent_type 往下 fallback、控制字元換成空白" '[ "$msg" = "🤖 web-fetch → m (a b [31m)" ]'
+msg=$(jq -nc --arg d "$(printf 'x%.0s' $(seq 1 120))" '{tool_input:{subagent_type:"s",description:$d},tool_response:{resolvedModel:"m"}}' | ah)
+check "description 截到 80 字" '[ "$msg" = "🤖 s → m ($(printf "x%.0s" $(seq 1 80)))" ]'
 check "回傳沒有 model 時安靜結束" '[ "$(echo "{\"tool_response\":{}}" | bash "$repo/global/claude/agent-model.sh"; echo rc=$?)" = "rc=0" ]'
 
 echo "8b. 從舊版（SubagentStop hook）升級"
@@ -147,7 +151,14 @@ fresh; mkdir -p "$H/.claude/agent-skills-template"; ln -s "$repo/global/claude/s
 jq -n --arg c "$LEGACY" '{hooks:{SubagentStop:[{hooks:[{type:"command",command:$c,timeout:10}]},{hooks:[{type:"command",command:"other"}]}]}}' > "$S"
 out=$(run)
 check "dry-run 列出要移除舊 hook 與舊 script 的斷連結、不動檔案" 'grep -q "移除  ~/.claude/settings.json 的舊版 SubagentStop hook" <<<"$out" && grep -q "移除  ~/.claude/agent-skills-template/subagent-model.sh" <<<"$out" && [ -L "$H/.claude/agent-skills-template/subagent-model.sh" ] && [ "$(jq -c "[.hooks.SubagentStop[].hooks[].command]" "$S")" = "$(jq -nc --arg c "$LEGACY" "[\$c,\"other\"]")" ]'
-run --apply >/dev/null
+mkdir -p "$H/bin"; cat > "$H/bin/jq" <<'SH'
+#!/usr/bin/env bash
+case "$*" in *'|= map('*|*'+= [{matcher'*) echo x >> "$HOME/jq-writes" ;; esac
+exec "$REAL_JQ" "$@"
+SH
+chmod +x "$H/bin/jq"
+HOME="$H" PATH="$H/bin:$PATH" REAL_JQ=$(command -v jq) bash "$inst" --no-codex --apply >/dev/null 2>&1; rm -rf "$H/bin"
+check "升級只寫一次 settings.json（移除舊 hook 與加入新 hook 合併）" '[ "$(wc -l < "$H/jq-writes" | tr -d " ")" = 1 ]'
 check "舊 hook 移除、別人的 SubagentStop 保留" '[ "$(jq -c "[.hooks.SubagentStop[].hooks[].command]" "$S")" = "[\"other\"]" ]'
 check "新 hook 加上" '[ "$(hooks)" = "$(jq -nc --arg c "$HOOK" "[\$c]")" ]'
 check "舊 script 的斷連結清掉" '[ ! -L "$H/.claude/agent-skills-template/subagent-model.sh" ]'
@@ -167,7 +178,7 @@ run --uninstall >/dev/null
 check "opt-out 時 --uninstall 仍清掉舊 hook" '[ "$(jq -c . "$S")" = "{}" ]'
 fresh; jq -n --arg c "$LEGACY" '{hooks:{SubagentStop:[{hooks:[{type:"command",command:$c}]}]}}' > "$S"; chmod 444 "$S"
 out=$(run --apply)
-check "舊 hook 移除失敗：報衝突、不謊報移除" 'grep -q "寫入失敗（移除舊版 SubagentStop hook）\|不可寫入（移除舊版 SubagentStop hook）" <<<"$out" && ! grep -q "移除  ~/.claude/settings.json 的舊版" <<<"$out"'
+check "升級寫入失敗：報衝突、不謊報移除或加入" 'grep -q "不可寫入（舊版 SubagentStop hook換成 PostToolUse:Agent hook）" <<<"$out" && ! grep -q "移除  ~/.claude/settings.json\|加入  ~/.claude/settings.json 的 PostToolUse" <<<"$out" && [ "$(jq -c "[.hooks.SubagentStop[].hooks[].command]" "$S")" = "$(jq -nc --arg c "$LEGACY" "[\$c]")" ]'
 chmod 644 "$S"
 
 echo "8c. ~/.claude/agent-skills-template 裡別人的東西不清"

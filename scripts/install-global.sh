@@ -151,11 +151,10 @@ claude_settings() {
   has_hook=$(jq --arg c "$hook_cmd" --arg ev "$hook_ev" "$q_hook" <<<"$cs_json")
   has_legacy=$(jq --arg c "$legacy_cmd" --arg ev "$legacy_ev" "$q_hook" <<<"$cs_json")
   cur_sl=$(jq -r "$q_sl" <<<"$cs_json")
-  # 舊 hook 清不掉時不必 keep_links：它指的 subagent-model.sh 已從 repo 移除，指令會被 [ ! -f ] 擋下、安靜結束
-  if [ "$has_legacy" = true ]; then
-    if [ "$mode" = plan ] || cs_write "移除${legacy_name}" --arg c "$legacy_cmd" --arg ev "$legacy_ev" "$f_rm"; then removed "${show_cs} 的${legacy_name}"; fi
-  fi
+  # 舊 hook 清不掉時不必 keep_links：新版本不再提供 subagent-model.sh，指令會被 [ ! -f ] 擋下、安靜結束
+  rm_legacy() { cs_write "移除${legacy_name}" --arg c "$legacy_cmd" --arg ev "$legacy_ev" "$f_rm"; }
   if [ "$mode" = uninstall ]; then
+    if [ "$has_legacy" = true ] && rm_legacy; then removed "${show_cs} 的${legacy_name}"; fi
     if [ "$has_hook" = true ]; then
       if cs_write "移除 ${hook_name}" --arg c "$hook_cmd" --arg ev "$hook_ev" "$f_rm"; then removed "${show_cs} 的 ${hook_name}"; else keep_links=1; fi
     fi
@@ -164,7 +163,21 @@ claude_settings() {
     fi
     return 0
   fi
-  if ! ready "$hook_dst" "$hook_src"; then skip "${show_cs} 的 ${hook_name}（$(tilde "$hook_dst") 不是本 repo 的 symlink）"
+  # 升級（移除舊 hook 又要加新 hook）合成一次寫入：Claude Code 會監看並重載 settings.json，少一次寫就少一個讀到半寫檔的窗口
+  add_hook=0; ready "$hook_dst" "$hook_src" && [ "$has_hook" != true ] && add_hook=1
+  if [ "$has_legacy" = true ]; then
+    if [ "$add_hook" = 1 ]; then
+      if [ "$mode" = plan ] || cs_write "${legacy_name}換成 ${hook_name}" \
+          --arg lc "$legacy_cmd" --arg lev "$legacy_ev" --arg hc "$hook_cmd" --arg hev "$hook_ev" \
+          "(\$lc as \$c | \$lev as \$ev | $f_rm) | (\$hc as \$c | \$hev as \$ev | $f_add)"; then
+        removed "${show_cs} 的${legacy_name}"; new "加入  ${show_cs} 的 ${hook_name} → $(tilde "$hook_dst")"
+      fi
+      add_hook=done
+    elif [ "$mode" = plan ] || rm_legacy; then removed "${show_cs} 的${legacy_name}"
+    fi
+  fi
+  if [ "$add_hook" = done ]; then :
+  elif ! ready "$hook_dst" "$hook_src"; then skip "${show_cs} 的 ${hook_name}（$(tilde "$hook_dst") 不是本 repo 的 symlink）"
   elif [ "$has_hook" = true ]; then ok "${show_cs} 的 ${hook_name}"
   elif [ "$mode" = plan ] || cs_write "加入 ${hook_name}" --arg c "$hook_cmd" --arg ev "$hook_ev" "$f_add"; then
     new "加入  ${show_cs} 的 ${hook_name} → $(tilde "$hook_dst")"
@@ -217,11 +230,11 @@ done
 
 # ---- 指回本 repo 但已不在安裝清單的 symlink（skill／角色／global/claude script 改名或移除後留下的斷連結）----
 # --apply 只清目標已不存在的；--uninstall 清所有指回本 repo 的（清單內的上面已移除，剩下的都是舊的）。
-# ~/.claude/agent-skills-template 例外，一律只清斷連結：uninstall 時 settings 沒清乾淨（keep_links）而刻意保留的 script 也在這裡。
+# 例外：uninstall 時 settings 沒清乾淨（keep_links）而刻意保留的兩個 script 不清。
 for l in "$HOME/.agents/skills"/* "$HOME/.claude/skills"/* "$HOME/.claude/agents"/* "$HOME/.claude/agent-skills-template"/*; do
   [ -L "$l" ] || continue
   case "$(readlink "$l")" in "$repo"/*) ;; *) continue ;; esac
-  case "$l" in "$HOME/.claude/agent-skills-template"/*) [ ! -e "$l" ] || continue ;; esac
+  [ "$keep_links" = 1 ] && { [ "$l" = "$hook_dst" ] || [ "$l" = "$sl_dst" ]; } && continue
   [ "$mode" = uninstall ] || [ ! -e "$l" ] || continue
   removed "$(tilde "$l")（指回本 repo 但目標已不存在）"
   [ "$mode" = plan ] || rm "$l"

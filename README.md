@@ -31,6 +31,8 @@ global/
 ├── AGENT-ROLES.md          ← 全域派工政策（Claude 用 @import、Codex 寫進 ~/.codex/AGENTS.md 區塊）
 └── claude/                 ← Claude Code 全域設定：SubagentStop hook（顯示 sub agent 實際 model）、status line
 .githooks/                  ← pre-commit 守門 + post-commit/merge/checkout/rewrite 自動同步
+docs/
+└── new-mac-setup.md        ← 新 Mac 設定清單（換機器時照著做）
 ```
 
 ## 套用到專案
@@ -61,7 +63,7 @@ bash scripts/install-global.sh --uninstall  # 只移除本腳本裝的項目
 
 **Claude Code 設定**一併安裝：`global/claude/` 的兩個 script symlink 到 `~/.claude/agent-skills-template/`，再用 `jq` 合併進 `~/.claude/settings.json`——`hooks.SubagentStop` 加一筆（sub agent 跑完顯示 `🤖 scout → claude-haiku-… (effort: …)`，讀的是 transcript 裡實際呼叫的 model，派工時用 `model` 覆寫也照實顯示）；`statusLine` 只在沒設定時才加，已有自己的就不動（要換用本 repo 的請先刪掉原設定）。其他設定原樣保留，`--uninstall` 只拿掉這兩筆；`settings.json` 是 symlink（dotfiles）時寫回目標檔、不換掉 symlink。script 不存在時（主 checkout 切到舊分支、別台機器沒裝本 repo）指令會安靜結束，不會每次報錯。改寫 settings.json 時會加鎖並驗證結果是 JSON 物件才寫回；`--uninstall` 清不掉設定時保留 script。沒有 `jq` 時這部分跳過；**不想讓本 repo 碰 settings.json**，在 `~/.agents/conventions.local.md` 設 `claude_settings` 為 `false`（否則手動刪掉的這兩筆，下次 commit 觸發的自動同步會再加回來）。改了 `install-global.sh` 或 `global/claude/` 後跑 `bash scripts/test-install-global.sh`（假 HOME，不碰真實的 `~`）。
 
-**換機器**：clone 本 repo → `git config core.hooksPath .githooks` → `bash scripts/install-global.sh --apply`，就這樣。
+**換機器**：clone 本 repo → `git config core.hooksPath .githooks` → `bash scripts/install-global.sh --apply`，就這樣。整台新 Mac 從零開始設定（shell、終端機、Tailscale、斷電自動開機、Docker…）見 [`docs/new-mac-setup.md`](docs/new-mac-setup.md)。
 
 裝完後，沒有自己版本的專案直接可用；**有同名客製版的專案仍跑專案版**。同名時兩個工具的優先序不同，所以用了三層處理：
 

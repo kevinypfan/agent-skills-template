@@ -8,7 +8,7 @@
 ## 1. 先讓舊機連得進新機
 
 1. 新機：系統設定 → 一般 → 共享 → 開啟「遠端登入」。
-2. 把舊機的公鑰（`~/.ssh/id_ed25519.pub`）加進新機的 `~/.ssh/authorized_keys`（權限 600）。
+2. 把舊機的公鑰（`~/.ssh/id_ed25519.pub`）加進新機的 `~/.ssh/authorized_keys`（`~/.ssh` 權限 700、`authorized_keys` 權限 600）。
 3. 兩邊比對指紋確認是同一把：`ssh-keygen -lf ~/.ssh/id_ed25519.pub`。
 4. 要用 hc：`hc machine add` 加入新機（見 `hc --skill`）。
 
@@ -20,7 +20,7 @@
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-要輸入密碼、按 Enter，得在新機前面操作。裝完照提示把 `brew shellenv` 加進 `~/.zprofile`。
+過程中要輸入密碼、按 Enter，需要互動終端：在新機前面、`ssh -t`，或 `hc run` 再 `hc attach`。裝完照提示把 `brew shellenv` 加進 `~/.zprofile`。
 
 ## 3. Shell：oh-my-zsh、theme、歷史補完
 
@@ -31,7 +31,7 @@ git clone --depth 1 https://github.com/zsh-users/zsh-autosuggestions ~/.oh-my-zs
 ```
 
 - 不在 oh-my-zsh 官方 repo 的 theme（放在 `~/.oh-my-zsh/custom/themes/` 的單檔），從舊機複製過去。
-- `~/.zshrc` 只放 `ZSH_THEME`、`plugins=(git zsh-autosuggestions)`、`source $ZSH/oh-my-zsh.sh`。舊機 `.zshrc` 裡各種工具的 PATH 等新機裝了那個工具再補，不要整份搬。
+- `~/.zshrc` 只放 `export ZSH="$HOME/.oh-my-zsh"`、`ZSH_THEME`、`plugins=(git zsh-autosuggestions)`、`source $ZSH/oh-my-zsh.sh`。舊機 `.zshrc` 裡各種工具的 PATH 等新機裝了那個工具再補，不要整份搬。
 - 歷史紀錄：把舊機的 `~/.zsh_history` 接在新機原有的前面，權限 600。這只是複製一次，之後兩台各記各的。
 
 坑：
@@ -67,7 +67,9 @@ defaults write com.apple.Terminal 'Startup Window Settings' -string Basic
 
 ## 5. 開機就連上 Tailscale（停在登入畫面也連得上）
 
-官網下載的 Standalone App（以及 App Store 版）要有人登入才會運作。要在登入畫面就連上，改用 Homebrew 的開源 `tailscaled`，讓它當系統服務跑：
+官網下載的 Standalone App（以及 App Store 版）要有人登入才會運作。要在登入畫面就連上，改用 Homebrew 的開源 `tailscaled`，讓它當系統服務跑。
+
+這節要在新機前面或走區網 SSH 做：第 1 步刪掉舊紀錄的當下，透過新機原本 Tailscale 的連線就斷了。
 
 1. 到 Tailscale 管理後台**先刪掉這台的舊紀錄**，不然新的會被取名為 `<name>-1`，原本的 MagicDNS 名稱就連不到了。
 2. 移除 Standalone App：結束 App，在 **Finder** 把它拖到垃圾桶，系統詢問時確認移除延伸功能。
@@ -85,7 +87,7 @@ defaults write com.apple.Terminal 'Startup Window Settings' -string Basic
 坑：
 
 - 用 `rm` 刪 App 不會移除系統延伸功能（`systemextensionsctl list` 仍是 `activated enabled`）。補救：把 Standalone App 裝回來（不要登入、結束它），跑 `/Applications/Tailscale.app/Contents/MacOS/Tailscale configure sysext deactivate`，再用 Finder 刪 App，重開機後才會真的移除。Homebrew 版的 `tailscale configure sysext` 不能用（`requires the Standalone (.pkg installer) GUI build`）。
-- 系統設定 → 網路 → VPN 裡殘留的「Tailscale」項目要手動刪；登入項目裡也可能殘留一個。
+- 系統設定 → 網路 → VPN 裡可能殘留「Tailscale」項目：Standalone App 還在時可以先跑 `/Applications/Tailscale.app/Contents/MacOS/Tailscale configure mac-vpn uninstall`，App 已經刪了就手動刪。登入項目裡也可能殘留一個。
 - `tailscale status` 提示 `--accept-routes is false`：只有新機要透過別台分享的網段連過去時才需要開。新機自己就在那個網段裡，或可能撞到公司網段時，不要開。
 
 ## 6. 斷電會自己回來的機器（不接螢幕）
@@ -99,7 +101,7 @@ sudo pmset -a sleep 0 autorestart 1
 
 要讓 Docker 這類 App 開機後就跑，還要：
 
-1. **關 FileVault**（`sudo fdesetup disable`，Apple Silicon 幾乎是即時的）。開著的話，斷電重開後會停在 FileVault 解鎖畫面，網路、Tailscale、SSH 都還沒啟動，要有人在現場輸密碼。代價是拿到機器的人讀得到硬碟。
+1. **關 FileVault**（`sudo fdesetup disable`，Apple Silicon 幾乎是即時的）。開著的話，斷電重開後會停在 FileVault 解鎖畫面，網路、Tailscale、SSH 都還沒啟動，要有人在現場輸密碼。代價是拿到機器的人讀得到硬碟；再加上第 2 點的自動登入，接上電源就是已登入的桌面，機器上的 VPN 金鑰、SSH key、`gh` token 都碰得到。只能靠閒置自動鎖定（系統設定 → 鎖定畫面）來補，放在別人碰得到的地方前要想清楚。
 2. **開自動登入**：系統設定 → 使用者與群組 → 自動以此身分登入（FileVault 開著時這個選項會被擋）。
 
 坑：
@@ -124,7 +126,7 @@ brew install --cask orbstack
 公司 OpenVPN 設定檔裡有 `redirect-gateway def1` 時，連上後所有流量都改走 VPN。這種情況下，**先連 OpenVPN 再連 Tailscale，Tailscale 會登入失敗**（`failed to resolve "controlplane.tailscale.com"`，netcheck 顯示 `UDP: false`）。先連 Tailscale 再連 OpenVPN 就正常。
 
 - 平常就固定「先 Tailscale、再 OpenVPN」；Tailscale 斷了要重登時，先斷 VPN。
-- 要從根本解決，可以改成只有公司網段走 VPN：設定檔加 `pull-filter ignore "redirect-gateway"` 和 `route <公司網段> <netmask>`。但如果公司的服務是靠 VPN 出口 IP 放行，改了會連不上，先問 IT。
+- 要從根本解決，可以改成只有公司網段走 VPN：設定檔加 `pull-filter ignore "redirect-gateway"` 和 `route <公司網段> <netmask>`（OpenVPN 2.4 起的語法；在 OpenVPN Connect 上沒有實測）。但如果公司的服務是靠 VPN 出口 IP 放行，改了會連不上，先問 IT。
 - 家裡的區網路由比 VPN 的 `0/1` 更精確，所以 VPN 開著時，在家還是能用區網 IP SSH 進新機，可以當備援。
 
 ## 9. OpenVPN Connect 的設定檔
@@ -144,11 +146,16 @@ APP="/Applications/OpenVPN Connect/OpenVPN Connect.app/Contents/MacOS/OpenVPN Co
 
 ## 10. Wi-Fi
 
-- 同一個 Apple ID 的 Wi-Fi 會透過 iCloud 鑰匙圈同步，通常新機已經有了：`networksetup -listpreferredwirelessnetworks en1`（Mac mini 的 Wi-Fi 是 `en1`，筆電多半是 `en0`）。
+- 同一個 Apple ID 的 Wi-Fi 會透過 iCloud 鑰匙圈同步，通常新機已經有了：先用 `networksetup -listallhardwareports` 查 Wi-Fi 的 Device（Mac mini 通常是 `en1`，筆電多半是 `en0`），再 `networksetup -listpreferredwirelessnetworks <device>`。
 - 「自動加入」沒有 CLI 可以改，要在系統設定 → Wi-Fi → 已知網路 → `⋯` 裡關。也不建議直接刪掉網路，可能透過 iCloud 連舊機一起刪。
-- 要從指令確認：`sudo cat /Library/Preferences/com.apple.wifi.known-networks.plist`，用 Python `plistlib` 讀（這個檔案有日期欄位，`plutil -convert json` 會失敗），看每個網路的 `AutoJoinDisabled`。
+- 要從指令確認：`sudo plutil -p /Library/Preferences/com.apple.wifi.known-networks.plist`，看每個網路的 `AutoJoinDisabled`（不要用 `plutil -convert json`：這個檔案有日期欄位，轉 JSON 會失敗）。執行的程式要有「完全取用磁碟」權限，見第 12 節。
 
 ## 11. 本 repo 與 Claude Code
+
+安裝前先把兩個個人設定放好，因為 `--apply` 當下就會讀、也會改它們：
+
+1. 把舊機的 `~/.agents/conventions.local.md` 複製過去。裡面設了 `claude_settings: false` 的話，`--apply` 就不會碰 `~/.claude/settings.json`；晚一步複製，settings.json 會先被寫入。
+2. 寫好 `~/.claude/CLAUDE.md`：只放跟機器無關的個人規則（例如回覆語言）；指向新機沒裝的工具的 `@import`（例如 `@RTK.md`）先別放。`--apply` 會在最後加一行 `@AGENT-ROLES.md`，之後改這個檔案時要保留那行。
 
 ```sh
 mkdir -p ~/Project/side-project && cd ~/Project/side-project
@@ -158,9 +165,7 @@ bash scripts/install-global.sh             # dry-run，確認沒有衝突
 bash scripts/install-global.sh --apply     # 沒裝 Codex 就加 --no-codex
 ```
 
-- 把舊機的 `~/.agents/conventions.local.md` 複製過去。
-- `~/.claude/CLAUDE.md` 只放跟機器無關的個人規則（例如回覆語言）；指向新機沒裝的工具的 `@import`（例如 `@RTK.md`）先別放。
-- 要用 issue / PR 相關的 skill，還要 `brew install gh`、`gh auth login`，並把新機的 SSH key 加到 GitHub。
+- 要用 issue / PR 相關的 skill，還要 `brew install gh`、`gh auth login`。用 HTTPS clone 的話，`gh auth login` 選 HTTPS 就能 push；要改用 SSH remote，才需要把新機的 SSH key 加到 GitHub。
 - 這個 repo 的位置不要搬：全域安裝是指向 working tree 的 symlink，搬了 skill、角色、status line 都會失效。真的要搬，先 `--uninstall`，搬完再 `--apply`。
 
 ## 12. 用 hc 遠端操作新機的坑
@@ -168,5 +173,5 @@ bash scripts/install-global.sh --apply     # 沒裝 Codex 就加 --no-codex
 - **`hc exec` 和 `hc run` 是不同的程式在跑**：`hc exec` 由 `~/.local/bin/herdr-core` 啟動，`hc run` 開的 terminal 由 `~/.local/share/herdr-core/active/Herdr Core.app` 啟動。macOS 的「完全取用磁碟」權限要兩個都給，不然 `hc run` 裡連 `sudo` 都讀不到受保護的檔案。
 - `hc exec` 不能輸入密碼。要 `sudo` 時用 `hc run --bg` 開 terminal，再請人 `hc attach` 進去輸入。
 - `hc run ... claude` 在新的資料夾會停在「是否信任這個資料夾」的確認畫面（hc 顯示 `blocked`），要人去按。只是要確認 Claude Code 能用的話，改跑 `claude -p "..."`。
-- 檢查遠端時，可能卡住的指令（例如 Docker 引擎還沒起來時的 `docker ps`）要設時間上限，例如 `perl -e 'alarm 15; exec @ARGV' docker ps`。
+- 檢查遠端時要設時間上限：`hc exec --timeout 30` 管整個指令；裡面個別可能卡住的指令（例如 Docker 引擎還沒起來時的 `docker ps`）再用 `perl -e 'alarm 15; exec @ARGV' docker ps`，才不會一個卡住就拖垮整批檢查。走 SSH 時沒有 `--timeout`，全部靠 `perl alarm`。
 - hc 連不上新機時，先檢查**自己這台**的 Tailscale（例如上面第 8 節的 VPN 問題），再改用區網 IP SSH 當備援。

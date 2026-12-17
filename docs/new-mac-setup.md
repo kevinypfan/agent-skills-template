@@ -123,10 +123,30 @@ brew install --cask orbstack
 
 ## 8. 全部流量都走 VPN 時的 Tailscale
 
-公司 OpenVPN 設定檔裡有 `redirect-gateway def1` 時，連上後所有流量都改走 VPN。這種情況下，**先連 OpenVPN 再連 Tailscale，Tailscale 會登入失敗**（`failed to resolve "controlplane.tailscale.com"`，netcheck 顯示 `UDP: false`）。先連 Tailscale 再連 OpenVPN 就正常。
+公司 OpenVPN 設定檔裡有 `redirect-gateway def1` 時，連上後所有流量都改走 VPN。這種情況下，**先連 OpenVPN 再連 Tailscale，Tailscale 會卡在連線中**（`failed to resolve "controlplane.tailscale.com"`，netcheck 顯示 `UDP: false`）。原因是 Tailscale 把自己的連線綁在實體網卡，而 VPN 的 `0/1`、`128.0/1` 路由讓這些連線查不到路由（`network is unreachable`）。
 
-- 平常就固定「先 Tailscale、再 OpenVPN」；Tailscale 斷了要重登時，先斷 VPN。
-- 要從根本解決，可以改成只有公司網段走 VPN：設定檔加 `pull-filter ignore "redirect-gateway"` 和 `route <公司網段> <netmask>`（OpenVPN 2.4 起的語法；在 OpenVPN Connect 上沒有實測）。但如果公司的服務是靠 VPN 出口 IP 放行，改了會連不上，先問 IT。
+解法：複製一份 `.ovpn`，保留 `redirect-gateway def1`，加上這幾行，讓 Tailscale 自己的連線不走 VPN，其他流量照樣走：
+
+```
+# 控制伺服器、紀錄伺服器（官方公布的網段：https://tailscale.com/kb/1082/firewall-ports）
+route 192.200.0.0 255.255.255.0 net_gateway
+route 199.165.136.0 255.255.255.0 net_gateway
+# 附近的 DERP 中繼站，一個 IP 一行
+route <DERP IP> 255.255.255.255 net_gateway
+```
+
+中繼站 IP 沒有固定範圍，用這行查（地區代碼換成 `tailscale netcheck` 裡延遲最低的幾個）：
+
+```sh
+curl -s https://controlplane.tailscale.com/derpmap/default | jq -r '.Regions[] | select(.RegionCode | IN("hkg","tok")) | .Nodes[].IPv4'
+```
+
+- `net_gateway` 是「原本的網路」，換網路不用改；路由由 OpenVPN 連線時加、斷線時移除。連上後 `route -n get 192.200.0.103` 的 interface 要是實體網卡（例如 `en0`），不是 `utun`。
+- 實測過先連 OpenVPN 再開 Tailscale、切換 Wi-Fi 後自動重連（OpenVPN Connect 3.8.1、Tailscale 1.104.7 Standalone）。OpenVPN Connect 3.9.0 起改用 Network Extension，第 5 節的開源 `tailscaled` 也還沒測。
+- OpenVPN Connect 的 Google DNS Fallback 要關掉：server 沒推 DNS 時，它會把系統 DNS 換成 `8.8.8.8`。
+- 不在同一個區網的裝置，直連可能建立不起來，會改走中繼站，速度較慢。
+- 不要改用背景服務補 `route -ifscope` 路由：試過，切換 Wi-Fi 後舊路由失效卻還留著，連 DNS 都壞掉，整台像斷網。
+- 也可以反過來只讓公司網段走 VPN（拿掉 `redirect-gateway`，改列 `route <公司 IP> <netmask>`）。但公司服務常靠 VPN 出口 IP 放行，要列的是那些服務的公網 IP，漏列就連不上。
 - 家裡的區網路由比 VPN 的 `0/1` 更精確，所以 VPN 開著時，在家還是能用區網 IP SSH 進新機，可以當備援。
 
 ## 9. OpenVPN Connect 的設定檔

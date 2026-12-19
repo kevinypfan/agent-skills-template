@@ -49,6 +49,8 @@ scout 找、runner 跑、reviewer 挑、worker 做、architect 判（見 `.agent
 **不要派**：已知檔案的單點查詢、一兩行的改動、需要當下對話脈絡才判斷得出來的問題——sub agent 拿不到這段對話，把背景重打一遍比自己做還慢，而且它只回摘要、細節會遺失。
 ```
 
+全域版另有「請使用者做決定」一節（先寫情境、要決定的是、各做法代價再發問）；只裝在專案時要這套寫法，從 template repo 的 `global/AGENT-ROLES.md` 複製該節貼到同一個檔案。
+
 ⚠ 有些 session 會被 host 端關掉自動派工（system prompt 出現「不要主動呼叫 Agent tool」之類的指令），此時上面兩層都無效、只能點名。這與本 repo 的設定無關。
 第三層是**確定性觸發**：在 skill 本文寫死「派給 `runner` agent 跑驗證」，走到那步一定派，不看描述比對。
 

@@ -28,7 +28,7 @@ scripts/
 ├── test-install-global.sh  ← install-global.sh 的情境測試（假 HOME）
 └── post-change-sync.sh     ← git hook 呼叫：已全域安裝時自動同步
 global/
-├── AGENT-ROLES.md          ← 全域派工政策（Claude 用 @import、Codex 寫進 ~/.codex/AGENTS.md 區塊）
+├── AGENT-ROLES.md          ← 全域派工政策＋請使用者做決定的寫法（Claude 用 @import、Codex 寫進 ~/.codex/AGENTS.md 區塊）
 └── claude/                 ← Claude Code 全域設定：PostToolUse:Agent hook（在對話裡顯示 sub agent 用的 model）、status line
 .githooks/                  ← pre-commit 守門 + post-commit/merge/checkout/rewrite 自動同步
 docs/

@@ -26,3 +26,19 @@ scout 找、runner 跑、reviewer 挑、worker 做、architect 判（見 `~/.age
 **Herdr App（hc）與舊 herdr 的分流**：使用者說「用 herdr／hc 開 pane、跑 agent、跑指令」時，先看環境——有 `HC_TERMINAL_ID`（Herdr App，herdr-core）就先跑 `hc --skill` 讀手冊並照它做；上游 `herdr` skill 只在 `HERDR_ENV=1`（舊 herdr TUI）時用。該 skill 由 skills CLI 從 `herdrdev/herdr` 安裝，本機修改會在更新時被蓋掉，所以分流寫在這裡、不改 skill。
 
 **不要派**：已知檔案的單點查詢、一兩行的改動、需要當下對話脈絡才判斷得出來的問題——sub agent 拿不到這段對話，把背景重打一遍比自己做還慢，而且它只回摘要、細節會遺失。
+
+# 請使用者做決定
+
+適用於直接和使用者對話的 session；sub agent 和非互動呼叫（`claude -p`、`codex exec`）不發問，把待決事項照下面三段寫進回報。專案的 `CLAUDE.md` / `AGENTS.md` 對發問方式另有規定時，以專案為準。
+
+遇到設計取捨，或使用者沒參與過的技術細節（ADR、架構、演算法）要請使用者決定時，先在回覆裡把每一題寫成三段，再發問：
+1. **情境**：用具體的人、數字、時間點，說明會發生什麼事。例如：「週一小明買進，手續費算出 142 元；週三修正捨入的 bug 後重啟，系統重算 log，週一那筆變成 141 元，小明的歷史自己變了。」
+2. **要決定的是**：用一句話說明要選什麼。
+3. **各做法的代價**：做法 A（建議）怎麼做、代價是什麼；做法 B 怎麼做、代價是什麼。全部用白話寫，術語第一次出現時附上解釋；提到 finding 編號、ADR 編號或內部代號時，一併說明它指什麼。
+
+寫完說明才發問（Claude Code 用 AskUserQuestion；Codex 在對話中列出編號選項）：
+- 選項標籤對應前面的 A、B、C，description 用一句話重述代價。
+- question 文字要能單獨看懂，至少留一句白話情境，因為對話框可能蓋住前面的說明。
+- 題目多時排出優先順序，分輪問。skill 或流程規定要使用者確認的項目（Discuss、不採納、resolve 他人 thread、API 或破壞性變更、merge、刪除）全部問完；其餘可逆的小決定可以照建議處理，並告訴使用者之後可以改。
+
+單純的偏好題（檔名、commit message 用詞）可以直接問；skill 定義的確認步驟照 skill 的格式問。

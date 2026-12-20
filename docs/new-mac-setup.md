@@ -110,7 +110,30 @@ sudo pmset -a sleep 0 autorestart 1
 - **測試斷電要「開著時拔電源」**。先按關機再斷電復電，Mac 會記得是你自己關的，不會自動開機。
 - 外接硬碟可能要有人登入後才掛載（未實測：設定時一直開著自動登入）。開了自動登入就不是問題；不開的話，先確認停在登入畫面時從遠端看得到 `/Volumes/...`。
 
-## 7. Docker：OrbStack
+## 7. 目錄結構：本 repo 放系統碟，專案放外接碟
+
+有外接 SSD 時用這個結構：本 repo 留在系統碟，所有專案放外接碟，`~/Project` 是指過去的 symlink。
+
+```
+~/
+├── agent-skills-template/            ← 系統碟（第 12 節）
+└── Project -> /Volumes/<碟名>/Project ← symlink，專案都在外接碟
+    └── side-project/...
+```
+
+```sh
+mkdir /Volumes/<碟名>/Project
+ln -s /Volumes/<碟名>/Project ~/Project     # ~/Project 要先不存在
+```
+
+- 本 repo 不放 `~/Project`：全域安裝是指向它的 symlink，外接碟沒掛上時 skill、角色、status line 會一起失效。
+- 外接碟上的資料夾也叫 `Project`，跟 `~/Project` 同名，看到哪一邊都知道是同一個地方。
+- `~/Project` 底下的分類（例如 `side-project/`）跟舊機一致，切換機器時路徑不用想。
+- `cleanup_roots` 照樣寫 `~/Project`：`clean-disk` 的 script 會先把根目錄解析成實際路徑，實測掃得到外接碟上的專案。
+- Claude Code 依資料夾路徑記信任設定和專案記憶，固定從 `~/Project/...` 進去，不要有時改走 `/Volumes/...`，否則會被當成兩個專案。
+- 外接碟沒掛上時 `~/Project` 會是打不開的連結。開了自動登入（第 6 節）開機就會掛上。
+
+## 8. Docker：OrbStack
 
 ```sh
 brew install --cask orbstack
@@ -121,7 +144,7 @@ brew install --cask orbstack
 - Docker 的資料放系統碟就好。外接碟可能比較晚掛上、線鬆了映像檔可能壞掉，小檔案大量讀寫時也比內建 SSD 慢。
 - OrbStack 個人使用免費、公司用途要付費；Docker Desktop 對小公司免費。用在工作上之前，先到兩家官網確認授權條款。
 
-## 8. 全部流量都走 VPN 時的 Tailscale
+## 9. 全部流量都走 VPN 時的 Tailscale
 
 公司 OpenVPN 設定檔裡有 `redirect-gateway def1` 時，連上後所有流量都改走 VPN。這種情況下，**先連 OpenVPN 再連 Tailscale，Tailscale 會登入失敗**（`failed to resolve "controlplane.tailscale.com"`，netcheck 顯示 `UDP: false`）。先連 Tailscale 再連 OpenVPN 就正常。
 
@@ -129,7 +152,7 @@ brew install --cask orbstack
 - 要從根本解決，可以改成只有公司網段走 VPN：設定檔加 `pull-filter ignore "redirect-gateway"` 和 `route <公司網段> <netmask>`（OpenVPN 2.4 起的語法；在 OpenVPN Connect 上沒有實測）。但如果公司的服務是靠 VPN 出口 IP 放行，改了會連不上，先問 IT。
 - 家裡的區網路由比 VPN 的 `0/1` 更精確，所以 VPN 開著時，在家還是能用區網 IP SSH 進新機，可以當備援。
 
-## 9. OpenVPN Connect 的設定檔
+## 10. OpenVPN Connect 的設定檔
 
 ```sh
 # 新機
@@ -144,21 +167,21 @@ APP="/Applications/OpenVPN Connect/OpenVPN Connect.app/Contents/MacOS/OpenVPN Co
 - `.ovpn` 裡有金鑰，匯入後把傳過去的那份刪掉。
 - 已存的密碼不搬，第一次連線時在新機輸入。
 
-## 10. Wi-Fi
+## 11. Wi-Fi
 
 - 同一個 Apple ID 的 Wi-Fi 會透過 iCloud 鑰匙圈同步，通常新機已經有了：先用 `networksetup -listallhardwareports` 查 Wi-Fi 的 Device（Mac mini 通常是 `en1`，筆電多半是 `en0`），再 `networksetup -listpreferredwirelessnetworks <device>`。
 - 「自動加入」沒有 CLI 可以改，要在系統設定 → Wi-Fi → 已知網路 → `⋯` 裡關。也不建議直接刪掉網路，可能透過 iCloud 連舊機一起刪。
-- 要從指令確認：`sudo plutil -p /Library/Preferences/com.apple.wifi.known-networks.plist`，看每個網路的 `AutoJoinDisabled`（不要用 `plutil -convert json`：這個檔案有日期欄位，轉 JSON 會失敗）。執行的程式要有「完全取用磁碟」權限，見第 12 節。
+- 要從指令確認：`sudo plutil -p /Library/Preferences/com.apple.wifi.known-networks.plist`，看每個網路的 `AutoJoinDisabled`（不要用 `plutil -convert json`：這個檔案有日期欄位，轉 JSON 會失敗）。執行的程式要有「完全取用磁碟」權限，見第 13 節。
 
-## 11. 本 repo 與 Claude Code
+## 12. 本 repo 與 Claude Code
 
 安裝前先把兩個個人設定放好，因為 `--apply` 當下就會讀、也會改它們：
 
-1. 把舊機的 `~/.agents/conventions.local.md` 複製過去。裡面設了 `claude_settings: false` 的話，`--apply` 就不會碰 `~/.claude/settings.json`；晚一步複製，settings.json 會先被寫入。
+1. 把舊機的 `~/.agents/conventions.local.md` 複製過去（新機還沒有 `~/.agents` 時先 `mkdir -p ~/.agents`）。裡面設了 `claude_settings: false` 的話，`--apply` 就不會碰 `~/.claude/settings.json`；晚一步複製，settings.json 會先被寫入。
 2. 寫好 `~/.claude/CLAUDE.md`：只放跟機器無關的個人規則（例如回覆語言）；指向新機沒裝的工具的 `@import`（例如 `@RTK.md`）先別放。`--apply` 會在最後加一行 `@AGENT-ROLES.md`，之後改這個檔案時要保留那行。
 
 ```sh
-mkdir -p ~/Project/side-project && cd ~/Project/side-project
+cd ~        # 放系統碟的家目錄，原因見第 7 節；沒有外接碟時放 ~/Project 底下也可以
 git clone https://github.com/<owner>/agent-skills-template.git && cd agent-skills-template
 git config core.hooksPath .githooks
 bash scripts/install-global.sh             # dry-run，確認沒有衝突
@@ -166,12 +189,12 @@ bash scripts/install-global.sh --apply     # 沒裝 Codex 就加 --no-codex
 ```
 
 - 要用 issue / PR 相關的 skill，還要 `brew install gh`、`gh auth login`。用 HTTPS clone 的話，`gh auth login` 選 HTTPS 就能 push；要改用 SSH remote，才需要把新機的 SSH key 加到 GitHub。
-- 這個 repo 的位置不要搬：全域安裝是指向 working tree 的 symlink，搬了 skill、角色、status line 都會失效。真的要搬，先 `--uninstall`，搬完再 `--apply`。
+- 這個 repo 的位置不要直接搬：全域安裝是指向 working tree 的 symlink，直接 `mv` 會讓 skill、角色、status line 都失效。要搬就照這個順序：在舊位置 `--uninstall` → `mv` → 在新位置 `--apply` → dry-run 確認沒有變動。搬完路徑變了，在那個資料夾開 Claude Code 會再問一次是否信任。
 
-## 12. 用 hc 遠端操作新機的坑
+## 13. 用 hc 遠端操作新機的坑
 
 - **`hc exec` 和 `hc run` 是不同的程式在跑**：`hc exec` 由 `~/.local/bin/herdr-core` 啟動，`hc run` 開的 terminal 由 `~/.local/share/herdr-core/active/Herdr Core.app` 啟動。macOS 的「完全取用磁碟」權限要兩個都給，不然 `hc run` 裡連 `sudo` 都讀不到受保護的檔案。
 - `hc exec` 不能輸入密碼。要 `sudo` 時用 `hc run --bg` 開 terminal，再請人 `hc attach` 進去輸入。
 - `hc run ... claude` 在新的資料夾會停在「是否信任這個資料夾」的確認畫面（hc 顯示 `blocked`），要人去按。只是要確認 Claude Code 能用的話，改跑 `claude -p "..."`。
 - 檢查遠端時要設時間上限：`hc exec --timeout 30` 管整個指令；裡面個別可能卡住的指令（例如 Docker 引擎還沒起來時的 `docker ps`）再用 `perl -e 'alarm 15; exec @ARGV' docker ps`，才不會一個卡住就拖垮整批檢查。走 SSH 時沒有 `--timeout`，全部靠 `perl alarm`。
-- hc 連不上新機時，先檢查**自己這台**的 Tailscale（例如上面第 8 節的 VPN 問題），再改用區網 IP SSH 當備援。
+- hc 連不上新機時，先檢查**自己這台**的 Tailscale（例如上面第 9 節的 VPN 問題），再改用區網 IP SSH 當備援。

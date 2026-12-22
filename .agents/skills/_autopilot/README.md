@@ -96,7 +96,7 @@
 
 ## 他人意見的判定
 
-「他人（人）的意見」= 帳號不是自己、也不是 bot 寫的任何一則內容。bot = 帳號名以 `[bot]` 結尾，或 tracker 標為 bot。**以每一則 note／comment 的作者判斷，不是只看 thread 起頭的人**：bot 開的 thread 底下有人回覆、自己開的 thread 底下有人回覆，都算他人意見。
+「他人（人）的意見」= 帳號不是自己、也不是 bot 寫的任何一則內容。bot 依「**[tracker] 判斷帳號是不是 bot**」的結果，不從顯示名稱或內文猜；查不到、查詢失敗都當成人（寧可多停一次）。**以每一則 note／comment 的作者判斷，不是只看 thread 起頭的人**：bot 開的 thread 底下有人回覆、自己開的 thread 底下有人回覆，都算他人意見。
 
 ## 仍然要停的情況
 
@@ -121,7 +121,7 @@
 3. **CI**：**[tracker] 看 PR CI 狀態（含等待）**，最多等 30 分鐘，逾時就停。全綠、且結果對應的 commit 是 `<reviewed>` 才過（核對方式見該動作的備註）。0 個 check：repo 沒有 CI 設定（GitHub `.github/workflows/`、GitLab `.gitlab-ci.yml` 都不存在）視為通過；有設定卻 0 個 → 不過（常是衝突或 CI 沒觸發）。
 4. **可合併**：**[tracker] 看 PR 可否合併** 為可合併狀態（判準見 tracker 檔）。
 5. **沒有人反對**，以下任一成立就不過：
-   - **[tracker] 列出未解決 thread**：任一未解決 thread 內有他人意見（見「他人意見的判定」）；或有未解決的 bot thread，而本條鏈沒回覆過它、或回覆之後 bot 又追加了內容。
+   - **[tracker] 列出未解決 thread**：取每個未解決 thread 的**全部留言**逐則看，任一則是他人意見（見「他人意見的判定」）；或有未解決的 bot thread，而本條鏈沒回覆過它、或回覆之後 bot 又追加了內容。
    - **[tracker] 看 PR review 狀態**：有他人要求修改，或還缺必要的核准（判準見該動作的備註）。
    - **[tracker] 列出總結 comment**：PR 上有任何他人（非 bot）的一般留言或 review 內文，不論何時留的。`review-pr` 本身不讀一般留言，0 finding 時又不會經過 `resolve-review`，所以這裡要補查；autopilot 是給沒有別人參與的 PR 用的，有人參與就交還使用者。
 6. **adversarial pass 外部 agent**：本輪 `review-pr` 的外部 agent 還在跑 → 從這裡起最多再等 5 分鐘；逾時視為外部未回，照常往下（總結已註明）。在這之前回來、且有屬實的 blocker／major → 發一則補充總結後停，不 merge。

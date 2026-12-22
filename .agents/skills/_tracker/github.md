@@ -98,6 +98,16 @@ gh pr comment <N> --body-file <file>   # 長內文先寫暫存檔
 gh api user --jq .login
 ```
 
+## 判斷帳號是不是 bot
+
+看回應裡的類型欄位，不用另外查：
+
+- REST（issue comment、review）：`user.type == "Bot"`。
+- GraphQL（review thread）：`author.__typename == "Bot"`。
+- ⚠ 同一個 bot 在兩邊的名字不同：REST 是 `dependabot[bot]`，GraphQL 是 `dependabot`，所以不能只看 `[bot]` 結尾。
+- 欄位缺少或 `author` 為 `null`（帳號已刪除）→ 當成人。
+- 用一般使用者帳號跑的自動化，類型是 `User`，照人的意見處理。
+
 ## token 權限
 
 ```bash
@@ -209,7 +219,7 @@ query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
           path
           line
           comments(first: 100) {
-            nodes { databaseId url author { login } body }
+            nodes { databaseId url author { login __typename } body }
           }
         }
       }
@@ -222,7 +232,7 @@ query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
 
 - thread `id`：**thread id**（node id，形如 `PRRT_…`），resolve / unresolve 用。
 - `isResolved`、`isOutdated`（程式碼已被後續 commit 改動）、`path`、`line`（outdated 時可能為 `null`）。
-- `comments.nodes[]`：`databaseId` = **note id**（數字，REST 用）、`url`、`author.login`、`body`。**首則** comment 的 `databaseId` 給「回覆 thread」用。
+- `comments.nodes[]`：`databaseId` = **note id**（數字，REST 用）、`url`、`author.login`、`author.__typename`（`Bot`／`User`）、`body`。**首則** comment 的 `databaseId` 給「回覆 thread」用。
 
 分頁：
 
@@ -239,8 +249,11 @@ gh api graphql --paginate --slurp \
   -F owner='{owner}' -F repo='{repo}' -F number=<N> \
   -f query='<同上>' \
   | jq '[.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)
-         | {id, path, line, isOutdated, note_id: .comments.nodes[0].databaseId, author: .comments.nodes[0].author.login, body: .comments.nodes[0].body}]'
+         | {id, path, line, isOutdated, note_id: .comments.nodes[0].databaseId,
+            comments: [.comments.nodes[] | {note_id: .databaseId, author: .author.login, author_type: .author.__typename, body}]}]'
 ```
+
+- 頂層 `note_id` 是首則的，給「回覆 thread」用；`comments` 含首則與所有回覆，判斷有沒有他人意見要逐則看。
 
 ## 列出總結 comment
 
@@ -248,9 +261,9 @@ gh api graphql --paginate --slurp \
 
 ```bash
 gh api "repos/{owner}/{repo}/issues/<N>/comments" --paginate \
-  --jq '.[] | {id, user: .user.login, body, html_url, created_at}'
+  --jq '.[] | {id, user: .user.login, user_type: .user.type, body, html_url, created_at}'
 gh api "repos/{owner}/{repo}/pulls/<N>/reviews" --paginate \
-  --jq '.[] | select(.body != "") | {id, user: .user.login, state, body, html_url, submitted_at}'
+  --jq '.[] | select(.body != "") | {id, user: .user.login, user_type: .user.type, state, body, html_url, submitted_at}'
 ```
 
 - `--jq` 對每頁各跑一次，多頁輸出直接串接即可，不用特別合併。

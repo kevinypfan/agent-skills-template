@@ -50,6 +50,7 @@ scanner 路徑：repo 根有 `.agents/skills/_tracker/scan-secrets.sh` 就用它
 | 更新 PR 描述 | `glab mr update <N> --description` | `gh pr edit <N> --body` | |
 | 留 PR 總結 comment | `glab mr note <N> --message` | `gh pr comment <N> --body` | |
 | 取自己帳號 | `glab api user`（`.username`） | `gh api user`（`.login`） | 過濾「自己留的 comment」用 |
+| 判斷帳號是不是 bot | `glab api users/<author.id>`（`.bot == true`） | REST：`user.type == "Bot"`；GraphQL：`author.__typename == "Bot"` | 查不到當成人。GitHub GraphQL 的 `login` 沒有 `[bot]` 結尾，不能只看名字，見各檔 |
 | 檢查 token 權限 | `glab auth status` | `gh auth status`（看 Token scopes） | 見各檔「token 權限」；不足時請使用者補，不要改用別的帳號 |
 | 在 issue 留言 | `glab issue note <N> --message` | `gh issue comment <N> --body-file <file>` | 記錄決定用；長內文先寫暫存檔 |
 | 看 PR CI 狀態（含等待） | `glab ci status --branch <b> [--wait]` | `gh pr checks <N> [--watch]` | 0 個 check 常代表 PR 有衝突、CI 沒跑，見各檔。對應的 sha：GitHub 的 checks 跟著 PR 目前的 head，搭配 head 比對即可；GitLab 用 `glab api projects/:id/merge_requests/<N>/pipelines` 的 `[0].sha` |

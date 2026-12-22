@@ -33,6 +33,6 @@ merge 前逐項執行，全部通過才算可合併。每項只做唯讀查詢�
 
 ### bot review 的未解決 thread
 
-- 怎麼查：列出本 PR 的 review thread / discussion，篩出作者為 `<bot 帳號>` 且未 resolve 的項目。
+- 怎麼查：列出本 PR 的 review thread / discussion，篩出作者為 `<bot 帳號>` 且未 resolve 的項目。GitHub 的 review thread 用 GraphQL 查，帳號名不含 `[bot]`（填 `foo`，不是 `foo[bot]`）；先用已有的 thread 確認篩得到。
 - 通過條件：沒有未解決的 thread；或每個未解決項目都已在 PR 留言說明為何不處理。
 - 查不到時：未檢查（bot 結果只在留言裡，不在 job 狀態）。

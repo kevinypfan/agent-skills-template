@@ -249,8 +249,11 @@ gh api graphql --paginate --slurp \
   -F owner='{owner}' -F repo='{repo}' -F number=<N> \
   -f query='<同上>' \
   | jq '[.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)
-         | {id, path, line, isOutdated, note_id: .comments.nodes[0].databaseId, author: .comments.nodes[0].author.login, author_type: .comments.nodes[0].author.__typename, body: .comments.nodes[0].body}]'
+         | {id, path, line, isOutdated, note_id: .comments.nodes[0].databaseId,
+            comments: [.comments.nodes[] | {note_id: .databaseId, author: .author.login, author_type: .author.__typename, body}]}]'
 ```
+
+- 頂層 `note_id` 是首則的，給「回覆 thread」用；`comments` 含首則與所有回覆，判斷有沒有他人意見要逐則看。
 
 ## 列出總結 comment
 

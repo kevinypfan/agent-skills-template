@@ -236,9 +236,9 @@ for d in items:
 - ⚠ **`--paginate` 多頁輸出是串接的多個 JSON array**（`[...][...]`），不能直接 `json.load`（會爆 `Extra data`）。上面用 `raw_decode` 迴圈逐段消化，body 內含 `][` 字面也不怕。單頁（< 100 筆）時結果相同。
 - discussion 物件只有 `id`（**thread id**）、`individual_note`、`notes` 三個 key，**沒有 top-level `resolved`**：`resolved` 在 `notes[].resolved`，且僅 `resolvable: true` 的 diff note 有意義（純 comment 為 `null`）。照字面用 `.resolved` 會全拿到 `null`，把已 resolve 的誤判成未修。
 - inline thread = `notes[].position` 非 null；`position` 內有 `new_path`、`old_path`、`new_line`、`old_line`。
-- `notes[]` 欄位：`id`（**note id**）、`body`、`author.username`、`system`（系統訊息，要排除）、`created_at`。
+- `notes[]` 欄位：`id`（**note id**）、`body`、`author.username`、`author.id`（判斷 bot 用）、`system`（系統訊息，要排除）、`created_at`。
 - note 的 URL：`<web_url>#note_<note id>`（`web_url` 取自 `glab mr view <N> --output json`）。
-- ⚠ 上面的輸出**只是索引**（只印每個 discussion 的首則 note、body 截斷 60 字）。要納入上輪追蹤的 thread，再從同一份 `discussions` 回應取該 discussion 完整的 `notes[]`：每則的作者（`author.username`）、完整 `body`、`position`、以及後續回覆，不能只憑索引那一行判斷。
+- ⚠ 上面的輸出**只是索引**（只印每個 discussion 的首則 note、body 截斷 60 字）。要納入上輪追蹤的 thread，再從同一份 `discussions` 回應取該 discussion 完整的 `notes[]`：每則的作者（`author.username`、`author.id`）、完整 `body`、`position`、以及後續回覆，不能只憑索引那一行判斷。
 
 ## 列出未解決 thread
 
@@ -252,6 +252,8 @@ for d in items:
         print(d['id'], n['id'], n['body'][:60].replace('\n', ' '))
 ```
 
+這裡同樣只是索引：判斷有沒有他人意見時，要讀該 discussion 完整 `notes[]` 每一則的作者。
+
 `individual_note: true` 的是單則 comment、不是 thread，不會被 `resolvable` 命中。
 
 ## 列出總結 comment
@@ -261,7 +263,7 @@ glab api "projects/:id/merge_requests/<N>/notes?per_page=100&sort=asc" --paginat
 ```
 
 - 多頁時同樣是串接 array，解析方式同「列出 PR thread」。
-- 總結 comment = `system == false` 且**沒有** `position` 的 note；`body` 是內文、`author.username` 是作者、`id` 是 note id。
+- 總結 comment = `system == false` 且**沒有** `position` 的 note；`body` 是內文、`author.username` 是作者、`author.id` 用來判斷 bot、`id` 是 note id。
 - 要找自己留的，用 [tracker] 取自己帳號後比對 `author.username`。
 
 ## 在 diff 上留 inline comment（選用）

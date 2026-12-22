@@ -64,7 +64,7 @@ git status --short
 3. **Review untracked files**：哪些該 commit、哪些該 ignore
 4. **使用者確認所有想修的都修完**才進 Step 2.5（`autopilot` 生效時見下段）
 
-`autopilot` 生效時：清單照樣列出，修法明確、不擴大範圍的直接修，untracked 檔明顯屬於本次改動的才 stage、其餘不 commit 並列在回報；要擴大範圍、改對外契約、或有取捨的項目 → 停下照上面的流程問使用者。**自動修過檔案**就在 2.5.1 派 `runner` 重跑 `test_command` 與 `lint_command`，綠燈綁定指紋（兩者都沒定義 → 停下問；2.5.0 有 rebase 時與 rebase 後那次合併成一次）。
+`autopilot` 生效時：清單照樣列出，修法明確、不擴大範圍的直接修，untracked 檔明顯屬於本次改動的才 stage、其餘不 commit 並列在回報；要擴大範圍、改對外契約、或有取捨的項目（`fix` 下再加上會改變行為的，判定見 `_autopilot`「改變行為的判定」）→ 停下照上面的流程問使用者。**自動修過檔案**就在 2.5.1 派 `runner` 重跑 `test_command` 與 `lint_command`，綠燈綁定指紋（兩者都沒定義 → 停下問；2.5.0 有 rebase 時與 rebase 後那次合併成一次）。
 
 ### Step 2.5: Rebase 到最新 base，再跑 Verification Gate
 

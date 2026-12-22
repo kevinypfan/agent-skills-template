@@ -169,7 +169,7 @@ findings 格式與嚴重度沿用 `.agents/roles/reviewer.md`：`[嚴重度] 檔
    ```text
    由 review-pr 呼叫；<PR 編號>，第 <N> 輪
    ```
-7. `autopilot` 生效時的下一步（照 `_autopilot`），依序判斷：狀態不是 `complete` → 停下回報，不串接、不進關卡；有效值 `merge` 且結論「建議合併」→ 進 `_autopilot`「merge 關卡」，關卡的檢查與結果併進本回報；自動選了「發佈並處理」→ 照第 6 點串接，參數為 `由 review-pr 呼叫；<PR 編號>，第 <N> 輪；由 autopilot 串接（merge）`；其餘停在這裡。
+7. `autopilot` 生效時的下一步（照 `_autopilot`），依序判斷：狀態不是 `complete` → 停下回報，不串接、不進關卡；有效值 `merge` 且結論「建議合併」→ 進 `_autopilot`「merge 關卡」，關卡的檢查與結果併進本回報；有效值 `fix` 且結論「建議合併」→ 停，回報「可以合併」與 PR URL，不 merge；自動選了「發佈並處理」→ 照第 6 點串接，參數為 `由 review-pr 呼叫；<PR 編號>，第 <N> 輪；由 autopilot 串接（<有效值>）`；其餘停在這裡。
 8. 固定一列：「擴充點：context 已讀／無；review 已套用／無；pre-merge：無（本 skill 不執行）」；進了 merge 關卡時 pre-merge 改寫關卡的結果。
 
 ## Important Notes

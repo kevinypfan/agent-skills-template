@@ -29,7 +29,7 @@ scripts/
 └── post-change-sync.sh     ← git hook 呼叫：已全域安裝時自動同步
 global/
 ├── AGENT-ROLES.md          ← 全域派工政策＋請使用者做決定的寫法（Claude 用 @import、Codex 寫進 ~/.codex/AGENTS.md 區塊）
-└── claude/                 ← Claude Code 全域設定：PostToolUse:Agent hook（在對話裡顯示 sub agent 用的 model）、status line
+└── claude/                 ← Claude Code 全域設定：PostToolUse:Agent hook（在對話裡顯示 sub agent 用的 model）、UserPromptSubmit hook（把 hc 訊息的 `<hc from="t3j">` 查成專案 / 分頁與標題）、status line
 .githooks/                  ← pre-commit 守門 + post-commit/merge/checkout/rewrite 自動同步
 docs/
 └── new-mac-setup.md        ← 新 Mac 設定清單（換機器時照著做）

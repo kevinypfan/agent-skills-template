@@ -10,8 +10,9 @@
 #   ~/.claude/skills/<s>       → .claude/skills/<s>       symlink  Claude skill stub
 #   ~/.claude/agents/<r>.md    → .claude/agents/<r>.md    symlink  Claude agent stub
 #   ~/.claude/AGENT-ROLES.md   → global/AGENT-ROLES.md    symlink  派工政策；~/.claude/CLAUDE.md 加一行 @AGENT-ROLES.md
-#   ~/.claude/agent-skills-template/<f>.sh → global/claude/<f>.sh  symlink  agent-model.sh（PostToolUse:Agent hook：在對話裡顯示 sub agent 用的 model）、statusline.sh
-#   ~/.claude/settings.json                               **合併**  加 hooks.PostToolUse 一筆（matcher Agent）、statusLine（已有別的 statusLine 就不動；需要 jq）；清掉舊版的 SubagentStop hook
+#   ~/.claude/agent-skills-template/<f>.sh → global/claude/<f>.sh  symlink  agent-model.sh（PostToolUse:Agent hook：在對話裡顯示 sub agent 用的 model）、
+#                                                              hc-sender.sh（UserPromptSubmit hook：把 <hc from="t3j"> 查成專案 / 分頁與標題）、statusline.sh
+#   ~/.claude/settings.json                               **合併**  加 hooks.PostToolUse 一筆（matcher Agent）、hooks.UserPromptSubmit 一筆、statusLine（已有別的 statusLine 就不動；需要 jq）；清掉舊版的 SubagentStop hook
 #   ~/.codex/agents/<r>.toml   ← .codex/agents/<r>.toml   **複製**  Codex agent stub（--no-codex 略過以下兩項）
 #   ~/.codex/AGENTS.md         ← global/AGENT-ROLES.md    **區塊**  標記框起的區塊，檔內其他內容不動
 #
@@ -51,8 +52,11 @@ for f in "$repo"/.claude/agents/*.md; do add link "$f" "$HOME/.claude/agents/${f
 add link "$policy" "$HOME/.claude/AGENT-ROLES.md"
 # 放專屬目錄：~/.claude/statusline.sh 是 Claude Code /statusline 的預設檔名，用它會撞到使用者自己的
 hook_src="$repo/global/claude/agent-model.sh";     hook_dst="$HOME/.claude/agent-skills-template/agent-model.sh"
+hc_src="$repo/global/claude/hc-sender.sh";       hc_dst="$HOME/.claude/agent-skills-template/hc-sender.sh"
 sl_src="$repo/global/claude/statusline.sh";      sl_dst="$HOME/.claude/agent-skills-template/statusline.sh"
+settings_script() { [ "$1" = "$hook_dst" ] || [ "$1" = "$hc_dst" ] || [ "$1" = "$sl_dst" ]; }
 add link "$hook_src" "$hook_dst"
+add link "$hc_src" "$hc_dst"
 add link "$sl_src" "$sl_dst"
 if [ "$codex" = 1 ]; then
   for f in "$repo"/.codex/agents/*.toml; do add copy "$f" "$HOME/.codex/agents/${f##*/}"; done
@@ -71,19 +75,21 @@ marker() { echo "# installed-by agent-skills-template/scripts/install-global.sh 
 render() { marker "$1"; cat "$1"; }
 ours_copy() { [ -f "$2" ] && [ ! -L "$2" ] && [ "$(head -n1 "$2")" = "$(marker "$1")" ]; }
 
-# ---- ~/.claude/settings.json：PostToolUse:Agent hook 與 statusLine ----
-# 只增刪本腳本那兩筆，其他設定原樣保留。寫回用 cat > 而非 mv：settings.json 是 symlink（dotfiles）時才不會被換成實體檔。
+# ---- ~/.claude/settings.json：兩筆 hook（PostToolUse:Agent、UserPromptSubmit）與 statusLine ----
+# 只增刪本腳本那三筆，其他設定原樣保留。寫回用 cat > 而非 mv：settings.json 是 symlink（dotfiles）時才不會被換成實體檔。
 # 指令寫字面的 "$HOME"（執行時由 shell 展開），dotfiles 跨機器共用、各機 HOME 不同時仍比對得到；
 # script 不存在（主 checkout 切到舊分支、別台機器沒裝本 repo）就安靜結束，不讓每次派 agent 都報錯。
 # 「使用者自己的選擇」（已有別的 statusLine、沒有 jq、claude_settings: false）用 skip：不算衝突、--quiet 不印，否則 git hook 每次 commit 都會吵。
 cs="$HOME/.claude/settings.json"; show_cs="~/.claude/settings.json"; cs_lock="$HOME/.claude/.agent-skills-template.lock"
 hook_cmd='[ ! -f "$HOME/.claude/agent-skills-template/agent-model.sh" ] || bash "$HOME/.claude/agent-skills-template/agent-model.sh"'
 hook_ev=PostToolUse; hook_name="PostToolUse:Agent hook"
+hc_cmd='[ ! -f "$HOME/.claude/agent-skills-template/hc-sender.sh" ] || bash "$HOME/.claude/agent-skills-template/hc-sender.sh"'
+hc_ev=UserPromptSubmit; hc_name="UserPromptSubmit hook（hc 來源）"
 # 舊版裝的 SubagentStop hook：它的訊息只記進 sub agent 自己的 transcript、主畫面看不到，改用上面那筆取代；--apply 與 --uninstall 都清掉
 legacy_cmd='[ ! -f "$HOME/.claude/agent-skills-template/subagent-model.sh" ] || bash "$HOME/.claude/agent-skills-template/subagent-model.sh"'
 legacy_ev=SubagentStop; legacy_name="舊版 SubagentStop hook"
 sl_cmd='[ ! -f "$HOME/.claude/agent-skills-template/statusline.sh" ] || bash "$HOME/.claude/agent-skills-template/statusline.sh"'
-keep_links=0   # uninstall 時 settings 沒清乾淨 → 保留兩個 script，不留下指向不存在檔案的 hook
+keep_links=0   # uninstall 時 settings 沒清乾淨 → 保留 settings 指向的 script，不留下指向不存在檔案的 hook
 skip() { say "= 跳過  $1"; }
 # 設定指向的檔案是本 repo 的 symlink（dry-run 時則是尚不存在、會被建立）才算數；symlink 段已經報過衝突，這裡不重複計
 ready() { { [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ]; } || { [ "$mode" = plan ] && [ ! -e "$1" ] && [ ! -L "$1" ]; }; }
@@ -121,7 +127,8 @@ cs_write() {
 q_hook='[(.hooks | objects | .[$ev] | arrays)[]? | objects | (.hooks | arrays)[]? | objects | select(.command == $c)] | length > 0'
 # statusLine 有任何值（就算格式不對）都算使用者自己的，不覆寫；沒有 command 字串時回傳佔位字
 q_sl='.statusLine | if . == null then "" elif type == "object" then ((.command | strings) // "(其他)") else "(其他)" end'
-f_add='.hooks[$ev] += [{matcher: "Agent", hooks: [{type: "command", command: $c, timeout: 10}]}]'
+# $m 是空字串時不寫 matcher（UserPromptSubmit 不用 matcher）
+f_add='.hooks[$ev] += [{matcher: $m, hooks: [{type: "command", command: $c, timeout: 10}]} | if .matcher == "" then del(.matcher) else . end]'
 f_rm='
   .hooks[$ev] |= map(
     if type == "object" and (.hooks | type) == "array"
@@ -149,6 +156,7 @@ claude_settings() {
   cs_empty=1; cs_json='{}'
   if [ -s "$cs" ]; then cs_empty=0; cs_json=$(cat "$cs"); fi
   has_hook=$(jq --arg c "$hook_cmd" --arg ev "$hook_ev" "$q_hook" <<<"$cs_json")
+  has_hc=$(jq --arg c "$hc_cmd" --arg ev "$hc_ev" "$q_hook" <<<"$cs_json")
   has_legacy=$(jq --arg c "$legacy_cmd" --arg ev "$legacy_ev" "$q_hook" <<<"$cs_json")
   cur_sl=$(jq -r "$q_sl" <<<"$cs_json")
   # 舊 hook 清不掉時不必 keep_links：新版本不再提供 subagent-model.sh，指令會被 [ ! -f ] 擋下、安靜結束
@@ -158,29 +166,33 @@ claude_settings() {
     if [ "$has_hook" = true ]; then
       if cs_write "移除 ${hook_name}" --arg c "$hook_cmd" --arg ev "$hook_ev" "$f_rm"; then removed "${show_cs} 的 ${hook_name}"; else keep_links=1; fi
     fi
+    if [ "$has_hc" = true ]; then
+      if cs_write "移除 ${hc_name}" --arg c "$hc_cmd" --arg ev "$hc_ev" "$f_rm"; then removed "${show_cs} 的 ${hc_name}"; else keep_links=1; fi
+    fi
     if [ "$cur_sl" = "$sl_cmd" ]; then
       if cs_write "移除 statusLine" 'del(.statusLine)'; then removed "${show_cs} 的 statusLine"; else keep_links=1; fi
     fi
     return 0
   fi
-  # 升級（移除舊 hook 又要加新 hook）合成一次寫入：Claude Code 會監看並重載 settings.json，少一次寫就少一個讀到半寫檔的窗口
-  add_hook=0; ready "$hook_dst" "$hook_src" && [ "$has_hook" != true ] && add_hook=1
-  if [ "$has_legacy" = true ]; then
-    if [ "$add_hook" = 1 ]; then
-      if [ "$mode" = plan ] || cs_write "${legacy_name}換成 ${hook_name}" \
-          --arg lc "$legacy_cmd" --arg lev "$legacy_ev" --arg hc "$hook_cmd" --arg hev "$hook_ev" \
-          "(\$lc as \$c | \$lev as \$ev | $f_rm) | (\$hc as \$c | \$hev as \$ev | $f_add)"; then
-        removed "${show_cs} 的${legacy_name}"; new "加入  ${show_cs} 的 ${hook_name} → $(tilde "$hook_dst")"
-      fi
-      add_hook=done
-    elif [ "$mode" = plan ] || rm_legacy; then removed "${show_cs} 的${legacy_name}"
+  # 移除舊 hook 與加入新 hook 合成一次寫入：Claude Code 會監看並重載 settings.json，少一次寫就少一個讀到半寫檔的窗口
+  # 每一項各自用 --arg c<i> / ev<i> / m<i> 帶參數，再串成一個 jq filter
+  w_f=(); w_args=(); w_what=(); w_done=()
+  queue() { local i=${#w_f[@]}; w_f+=("(\$c$i as \$c | \$ev$i as \$ev | \$m$i as \$m | $1)"); w_args+=(--arg "c$i" "$2" --arg "ev$i" "$3" --arg "m$i" "$4"); w_what+=("$5"); w_done+=("$6"); }
+  if [ "$has_legacy" = true ]; then queue "$f_rm" "$legacy_cmd" "$legacy_ev" "" "移除${legacy_name}" "-${show_cs} 的${legacy_name}"; fi
+  want_hook() {   # $1 dst $2 src $3 has $4 cmd $5 ev $6 matcher $7 name
+    if ! ready "$1" "$2"; then skip "${show_cs} 的 ${7}（$(tilde "$1") 不是本 repo 的 symlink）"
+    elif [ "$3" = true ]; then ok "${show_cs} 的 ${7}"
+    else queue "$f_add" "$4" "$5" "$6" "加入 ${7}" "+加入  ${show_cs} 的 ${7} → $(tilde "$1")"
     fi
-  fi
-  if [ "$add_hook" = done ]; then :
-  elif ! ready "$hook_dst" "$hook_src"; then skip "${show_cs} 的 ${hook_name}（$(tilde "$hook_dst") 不是本 repo 的 symlink）"
-  elif [ "$has_hook" = true ]; then ok "${show_cs} 的 ${hook_name}"
-  elif [ "$mode" = plan ] || cs_write "加入 ${hook_name}" --arg c "$hook_cmd" --arg ev "$hook_ev" "$f_add"; then
-    new "加入  ${show_cs} 的 ${hook_name} → $(tilde "$hook_dst")"
+  }
+  want_hook "$hook_dst" "$hook_src" "$has_hook" "$hook_cmd" "$hook_ev" Agent "$hook_name"
+  want_hook "$hc_dst" "$hc_src" "$has_hc" "$hc_cmd" "$hc_ev" "" "$hc_name"
+  if [ "${#w_f[@]}" -gt 0 ]; then
+    w_filter=$(IFS='|'; echo "${w_f[*]}")
+    w_desc=${w_what[0]}; for d in "${w_what[@]:1}"; do w_desc+="、${d}"; done
+    if [ "$mode" = plan ] || cs_write "$w_desc" "${w_args[@]}" "$w_filter"; then
+      for d in "${w_done[@]}"; do case "$d" in -*) removed "${d#-}" ;; +*) new "${d#+}" ;; esac; done
+    fi
   fi
   if [ -n "$cur_sl" ] && [ "$cur_sl" != "$sl_cmd" ]; then skip "${show_cs} 的 statusLine（已有自己的；要改用本 repo 的請先刪掉該設定）"
   elif ! ready "$sl_dst" "$sl_src"; then skip "${show_cs} 的 statusLine（$(tilde "$sl_dst") 不是本 repo 的 symlink）"
@@ -197,7 +209,7 @@ for p in "${pairs[@]}"; do
   kind=${p%%|*}; rest=${p#*|}; src=${rest%%|*}; dst=${rest#*|}; show=$(tilde "$dst")
   linked=0; [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ] && linked=1
   if [ "$mode" = uninstall ]; then
-    if [ "$keep_links" = 1 ] && [ "$linked" = 1 ] && { [ "$dst" = "$hook_dst" ] || [ "$dst" = "$sl_dst" ]; }; then
+    if [ "$keep_links" = 1 ] && [ "$linked" = 1 ] && settings_script "$dst"; then
       say "! 保留  ${show}（${show_cs} 裡的設定沒清掉，先不刪）"; continue
     fi
     if [ "$linked" = 1 ] || { [ "$kind" = copy ] && ours_copy "$src" "$dst"; }; then rm "$dst"; removed "${show}"; fi
@@ -230,11 +242,11 @@ done
 
 # ---- 指回本 repo 但已不在安裝清單的 symlink（skill／角色／global/claude script 改名或移除後留下的斷連結）----
 # --apply 只清目標已不存在的；--uninstall 清所有指回本 repo 的（清單內的上面已移除，剩下的都是舊的）。
-# 例外：uninstall 時 settings 沒清乾淨（keep_links）而刻意保留的兩個 script 不清。
+# 例外：uninstall 時 settings 沒清乾淨（keep_links）而刻意保留的 script 不清。
 for l in "$HOME/.agents/skills"/* "$HOME/.claude/skills"/* "$HOME/.claude/agents"/* "$HOME/.claude/agent-skills-template"/*; do
   [ -L "$l" ] || continue
   case "$(readlink "$l")" in "$repo"/*) ;; *) continue ;; esac
-  [ "$keep_links" = 1 ] && { [ "$l" = "$hook_dst" ] || [ "$l" = "$sl_dst" ]; } && continue
+  [ "$keep_links" = 1 ] && settings_script "$l" && continue
   [ "$mode" = uninstall ] || [ ! -e "$l" ] || continue
   removed "$(tilde "$l")（指回本 repo 但目標已不存在）"
   [ "$mode" = plan ] || rm "$l"

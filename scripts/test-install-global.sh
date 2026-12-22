@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-global.sh 的情境測試，聚焦 ~/.claude/settings.json 合併與 global/claude/ 的兩個 script。
+# install-global.sh 的情境測試，聚焦 ~/.claude/settings.json 合併與 global/claude/ 的 script。
 # 每個情境用 mktemp 建一個假 HOME，不碰真實的 ~。用法：bash scripts/test-install-global.sh
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -12,25 +12,29 @@ run() { HOME="$H" bash "$inst" --no-codex "$@" 2>&1; }
 trap 'rm -rf "${tmps[@]}"' EXIT
 HOOK='[ ! -f "$HOME/.claude/agent-skills-template/agent-model.sh" ] || bash "$HOME/.claude/agent-skills-template/agent-model.sh"'
 LEGACY='[ ! -f "$HOME/.claude/agent-skills-template/subagent-model.sh" ] || bash "$HOME/.claude/agent-skills-template/subagent-model.sh"'
+HCH='[ ! -f "$HOME/.claude/agent-skills-template/hc-sender.sh" ] || bash "$HOME/.claude/agent-skills-template/hc-sender.sh"'
 SL='[ ! -f "$HOME/.claude/agent-skills-template/statusline.sh" ] || bash "$HOME/.claude/agent-skills-template/statusline.sh"'
 hooks() { jq -c '[.hooks.PostToolUse[]?.hooks[]?.command]' "$S"; }
+hchooks() { jq -c '[.hooks.UserPromptSubmit[]?.hooks[]?.command]' "$S"; }
 
 echo "1. 全新安裝（沒有 settings.json），HOME 含空白"
 fresh
 out=$(run); check "dry-run 不建 settings.json" '[ ! -e "$S" ]'
-check "dry-run 列出要加 hook" 'grep -q "加入  ~/.claude/settings.json 的 PostToolUse:Agent hook" <<<"$out"'
+check "dry-run 列出要加 hook" 'grep -q "加入  ~/.claude/settings.json 的 PostToolUse:Agent hook" <<<"$out" && grep -q "加入  ~/.claude/settings.json 的 UserPromptSubmit hook（hc 來源）" <<<"$out"'
 run --apply >/dev/null
 check "hook 指令寫字面 \$HOME、matcher 是 Agent" '[ "$(jq -r ".hooks.PostToolUse[0].matcher" "$S")" = Agent ] && [ "$(hooks)" = "$(jq -nc --arg c "$HOOK" "[\$c]")" ]'
+check "UserPromptSubmit hook 寫字面 \$HOME、沒有 matcher" '[ "$(hchooks)" = "$(jq -nc --arg c "$HCH" "[\$c]")" ] && [ "$(jq -r ".hooks.UserPromptSubmit[0] | has(\"matcher\")" "$S")" = false ]'
 check "statusLine 寫字面 \$HOME" '[ "$(jq -r .statusLine.command "$S")" = "$SL" ]'
-check "兩個 symlink 指回 repo" '[ "$(readlink "$H/.claude/agent-skills-template/agent-model.sh")" = "$repo/global/claude/agent-model.sh" ] && [ "$(readlink "$H/.claude/agent-skills-template/statusline.sh")" = "$repo/global/claude/statusline.sh" ]'
+check "三個 symlink 指回 repo" '[ "$(readlink "$H/.claude/agent-skills-template/agent-model.sh")" = "$repo/global/claude/agent-model.sh" ] && [ "$(readlink "$H/.claude/agent-skills-template/hc-sender.sh")" = "$repo/global/claude/hc-sender.sh" ] && [ "$(readlink "$H/.claude/agent-skills-template/statusline.sh")" = "$repo/global/claude/statusline.sh" ]'
 check "hook 指令在含空白的 HOME 下可執行" '[ "$(echo "{}" | HOME="$H" bash -c "$HOOK"; echo rc=$?)" = "rc=0" ]'
 before=$(cat "$S"); out=$(run --apply)
 check "重跑 idempotent" '[ "$before" = "$(cat "$S")" ] && grep -q "建立 0、更新 0、移除 0、已裝 [0-9]*、衝突跳過 0" <<<"$out"'
 check "重跑 --quiet 不出聲" '[ -z "$(run --apply --quiet)" ]'
 run --uninstall >/dev/null
-check "uninstall 拿掉兩筆，剩 {}" '[ "$(jq -c . "$S")" = "{}" ]'
+check "uninstall 拿掉三筆，剩 {}" '[ "$(jq -c . "$S")" = "{}" ]'
 check "uninstall 拿掉 symlink 與空目錄" '[ ! -e "$H/.claude/agent-skills-template" ]'
 check "script 不存在時 hook 指令安靜結束" '[ "$(echo "{}" | HOME="$H" bash -c "$HOOK"; echo rc=$?)" = "rc=0" ]'
+check "script 不存在時 hc hook 指令安靜結束" '[ "$(echo "{}" | HOME="$H" bash -c "$HCH"; echo rc=$?)" = "rc=0" ]'
 check "script 不存在時 statusLine 指令安靜結束" '[ "$(echo "{}" | HOME="$H" bash -c "$SL"; echo rc=$?)" = "rc=0" ]'
 
 echo "2. 既有設定：別的 hook、自己的 statusLine"
@@ -61,7 +65,7 @@ echo "4b. 已安裝後 settings.json 變唯讀，再 uninstall"
 fresh; run --apply >/dev/null; chmod 444 "$S"
 out=$(run --uninstall)
 check "不謊報移除" '! grep -q "移除  ~/.claude/settings.json" <<<"$out"'
-check "保留兩個 script，不留懸空的 hook" '[ -L "$H/.claude/agent-skills-template/agent-model.sh" ] && [ -L "$H/.claude/agent-skills-template/statusline.sh" ] && grep -q "保留" <<<"$out"'
+check "保留 script，不留懸空的 hook" '[ -L "$H/.claude/agent-skills-template/agent-model.sh" ] && [ -L "$H/.claude/agent-skills-template/hc-sender.sh" ] && [ -L "$H/.claude/agent-skills-template/statusline.sh" ] && grep -q "保留" <<<"$out"'
 chmod 644 "$S"
 
 echo "5. 目標位置已有別人的檔案"
@@ -132,7 +136,7 @@ out=$(run_fake truncate)
 check "處理中被清空：報衝突、不當成 {} 重寫" 'grep -q "在處理中被清空" <<<"$out" && [ ! -s "$S" ] && ! grep -q "加入  ~/.claude/settings.json" <<<"$out"'
 fresh; fake_jq; echo '{"model":"opus"}' > "$S"
 out=$(run_fake empty)
-check "jq 輸出空內容：不寫回、原本設定完整" 'grep -q "寫入失敗（加入 PostToolUse:Agent hook）" <<<"$out" && [ "$(jq -r .model "$S")" = opus ] && [ "$(hooks)" = "[]" ]'
+check "jq 輸出空內容：不寫回、原本設定完整" 'grep -q "寫入失敗（加入 PostToolUse:Agent hook、加入 UserPromptSubmit hook（hc 來源））" <<<"$out" && [ "$(jq -r .model "$S")" = opus ] && [ "$(hooks)" = "[]" ]'
 
 echo "8. hook script"
 ah() { bash "$repo/global/claude/agent-model.sh" | jq -r .systemMessage; }
@@ -145,6 +149,40 @@ check "空的 subagent_type 往下 fallback、控制字元換成空白" '[ "$msg
 msg=$(jq -nc --arg d "$(printf 'x%.0s' $(seq 1 120))" '{tool_input:{subagent_type:"s",description:$d},tool_response:{resolvedModel:"m"}}' | ah)
 check "description 截到 80 字" '[ "$msg" = "🤖 s → m ($(printf "x%.0s" $(seq 1 80)))" ]'
 check "回傳沒有 model 時安靜結束" '[ "$(echo "{\"tool_response\":{}}" | bash "$repo/global/claude/agent-model.sh"; echo rc=$?)" = "rc=0" ]'
+
+echo "8a. hc-sender script（假的 hc）"
+mkdir -p "$H/hcbin"; cat > "$H/hcbin/hc" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >> "$HC_CALLS"
+case "$3" in
+  t3j) printf '%s' '{"labels":{"where":"sdk / 2"},"title":"上版\u001b[31m準備"}' ;;
+  t4) printf '%s' '{"cwd":"/x/proj","title":null}' ;;
+  t5) printf '%s' '{"labels":"bad","cwd":"/a/very-long-repository-name-that-goes-on-and-on-past-sixty-chars-yes","title":"a\u202eb\u200bc；t6 = x（y）"}' ;;
+  t7) exec sleep 5 ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$H/hcbin/hc"; export HC_CALLS="$H/hc-calls"
+hs() { PATH="$H/hcbin:$PATH" bash "$repo/global/claude/hc-sender.sh"; }
+out=$(jq -nc '{prompt:"<hc from=\"t3j\">a</hc> <hc from=\"t4 lane\">b</hc> <hc from=\"t3j\">c</hc> <hc from=\"t9\">d</hc> <hc from=\"$(rm -rf x)\">e</hc>"}' | hs)
+check "顯示 where（標題），控制字元換成空白" '[ "$(jq -r .systemMessage <<<"$out")" = "📨 hc 來源：t3j = sdk / 2（上版 [31m準備）；t4 = proj；t9 = 查不到（可能已關閉）" ]'
+check "附給模型的 context 含對照" 'jq -e ".hookSpecificOutput.hookEventName == \"UserPromptSubmit\" and (.hookSpecificOutput.additionalContext | contains(\"- t3j = sdk / 2\"))" <<<"$out" >/dev/null'
+check "同一來源只查一次、不合格式的位址不查" '[ "$(cat "$HC_CALLS")" = "$(printf "get --json t3j\nget --json t4\nget --json t9")" ]'
+out=$(jq -nc '{prompt:"<hc from=\"t5\">a</hc> <hc from=\"--x/t6\">b</hc>"}' | hs)
+check "labels 型別不對時改用 cwd 最後一段；刪掉方向字元、換掉分隔符" '[ "$(jq -r .systemMessage <<<"$out")" = "📨 hc 來源：t5 = very-long-repository-name-that-goes-on-and-on-past-sixty-cha（abc t6 = x y ）" ]'
+s0=$(date +%s); out=$(jq -nc '{prompt:"<hc from=\"t7\">a</hc>"}' | hs)
+check "hc 卡住時 2 秒左右放棄" '[ $(( $(date +%s) - s0 )) -le 4 ] && [ "$(jq -r .systemMessage <<<"$out")" = "📨 hc 來源：t7 = 查不到（可能已關閉）" ]'
+check "沒有 hc 標記時不輸出" '[ -z "$(echo "{\"prompt\":\"hi\"}" | hs)" ]'
+mkdir -p "$H/jqbin"; ln -s "$(command -v jq)" "$H/jqbin/jq"
+check "沒有 hc 指令時安靜結束" '[ "$(jq -nc "{prompt:\"<hc from=\\\"t1\\\">x</hc>\"}" | HOME="$H" PATH="$H/jqbin:/usr/bin:/bin" bash "$repo/global/claude/hc-sender.sh"; echo rc=$?)" = "rc=0" ]'
+
+echo "8a2. 已裝舊版（只有 PostToolUse hook），升級加入 hc hook"
+fresh; run --apply >/dev/null
+jq --arg c "$HCH" '.hooks.UserPromptSubmit |= map(.hooks |= map(select(.command != $c)) | select(.hooks | length > 0)) | if .hooks.UserPromptSubmit == [] then del(.hooks.UserPromptSubmit) else . end | .model = "opus"' "$S" > "$S.new" && mv "$S.new" "$S"
+rm "$H/.claude/agent-skills-template/hc-sender.sh"; before=$(jq -c 'del(.hooks.UserPromptSubmit)' "$S")
+out=$(run --apply)
+check "PostToolUse 顯示已裝、只加入 hc hook" 'grep -q "已裝  ~/.claude/settings.json 的 PostToolUse:Agent hook" <<<"$out" && grep -q "加入  ~/.claude/settings.json 的 UserPromptSubmit hook（hc 來源）" <<<"$out" && ! grep -q "加入  ~/.claude/settings.json 的 PostToolUse" <<<"$out"'
+check "其他設定不動、hc hook 寫入" '[ "$(jq -c "del(.hooks.UserPromptSubmit)" "$S")" = "$before" ] && [ "$(hchooks)" = "$(jq -nc --arg c "$HCH" "[\$c]")" ]'
 
 echo "8b. 從舊版（SubagentStop hook）升級"
 fresh; mkdir -p "$H/.claude/agent-skills-template"; ln -s "$repo/global/claude/subagent-model.sh" "$H/.claude/agent-skills-template/subagent-model.sh"
@@ -178,7 +216,7 @@ run --uninstall >/dev/null
 check "opt-out 時 --uninstall 仍清掉舊 hook" '[ "$(jq -c . "$S")" = "{}" ]'
 fresh; jq -n --arg c "$LEGACY" '{hooks:{SubagentStop:[{hooks:[{type:"command",command:$c}]}]}}' > "$S"; chmod 444 "$S"
 out=$(run --apply)
-check "升級寫入失敗：報衝突、不謊報移除或加入" 'grep -q "不可寫入（舊版 SubagentStop hook換成 PostToolUse:Agent hook）" <<<"$out" && ! grep -q "移除  ~/.claude/settings.json\|加入  ~/.claude/settings.json 的 PostToolUse" <<<"$out" && [ "$(jq -c "[.hooks.SubagentStop[].hooks[].command]" "$S")" = "$(jq -nc --arg c "$LEGACY" "[\$c]")" ]'
+check "升級寫入失敗：報衝突、不謊報移除或加入" 'grep -q "不可寫入（移除舊版 SubagentStop hook、加入 PostToolUse:Agent hook、" <<<"$out" && ! grep -q "移除  ~/.claude/settings.json\|加入  ~/.claude/settings.json 的 PostToolUse" <<<"$out" && [ "$(jq -c "[.hooks.SubagentStop[].hooks[].command]" "$S")" = "$(jq -nc --arg c "$LEGACY" "[\$c]")" ]'
 chmod 644 "$S"
 
 echo "8c. ~/.claude/agent-skills-template 裡別人的東西不清"

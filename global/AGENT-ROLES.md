@@ -25,6 +25,8 @@ scout 找、runner 跑、reviewer 挑、worker 做、architect 判（見 `~/.age
 
 **Herdr App（hc）與舊 herdr 的分流**：使用者說「用 herdr／hc 開 pane、跑 agent、跑指令」時，先看環境——有 `HC_TERMINAL_ID`（Herdr App，herdr-core）就先跑 `hc --skill` 讀手冊並照它做；上游 `herdr` skill 只在 `HERDR_ENV=1`（舊 herdr TUI）時用。該 skill 由 skills CLI 從 `herdrdev/herdr` 安裝，本機修改會在更新時被蓋掉，所以分流寫在這裡、不改 skill。
 
+**hc 訊息的來源寫成人看得懂的名字**：`<hc from="t3j">` 的 `t3j` 是 terminal 位址，使用者在 Herdr App 手動開的分頁沒有名字，光看位址認不出是哪一個。對使用者轉述或發問時寫成「專案 / 分頁（標題）」，例如「my-app / 2（修登入 bug）」，位址只留給 `hc` 指令用。Claude Code 的 `UserPromptSubmit` hook（`global/claude/hc-sender.sh`）會把對照附在輸入旁；沒有對照時自己跑 `hc get --json <位址>`，看 `labels.where` 與 `title`。用 `hc send` 主動找別的 session 時，訊息開頭附上自己的 `labels.where`（`hc get --json "$HC_TERMINAL_ID"`），對方不必再查。
+
 **不要派**：已知檔案的單點查詢、一兩行的改動、需要當下對話脈絡才判斷得出來的問題——sub agent 拿不到這段對話，把背景重打一遍比自己做還慢，而且它只回摘要、細節會遺失。
 
 # 請使用者做決定

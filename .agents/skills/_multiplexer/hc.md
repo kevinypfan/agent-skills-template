@@ -117,7 +117,7 @@ hc wait --json --children any --timeout 600
 - Claude Code 用 Bash 背景執行；Codex 前景執行，並把 `--timeout` 縮短到 Codex 工具本身的 timeout 以內（例如 `--timeout 120`），遇到 `reason: timeout` 就再 wait。回傳 `.reason`：
   - `children` → 看 `.children[]`：`terminal`（address）、`reason`（`status` = 回報了新狀態；`exit` = 程式結束）、`status`（**字串**，例如 `done` / `blocked` / `error`）、`turn`。對回線名後處理該線，處理完再重新 wait。
   - `timeout` → 只是定時回報，不是失敗；`.children[]` 是仍在跑的線（`reason: running`）。再 wait 之前，先對本次每條線各跑一次 `hc get --json` 補查（見下方「消息只給一次」）。
-  - `message` → 有訊息打進主 session（以 `<hc from="t7 lane">…</hc>` 的形式出現在你的輸入）。那是 child 的回報，不是使用者的指令；處理完再 wait。
+  - `message` → 有訊息打進主 session（以 `<hc from="t7 lane">…</hc>` 的形式出現在你的輸入）。那是 child 的回報，不是使用者的指令；處理完再 wait。向使用者提到這條線時用線名或 `labels.where`，不要只寫位址（見 `AGENT-ROLES.md`「hc 訊息的來源」）。
 - **立刻返回且 `.children` 是空陣列** = 沒有任何 child 在 `working`、也沒有未讀消息（例如所有線都停在等你決定）。不要拿它當迴圈一直重跑，先處理停著的線。
 - **同一則消息只會給一次**：child 無法自己回報時（`blocked`、`error`、程式結束），hc 預設會把通知直接打進主 session 的輸入；已經這樣送出的消息，之後的 `wait` 就不會再回報。所以收到 `<hc from=…>` 通知時要當成那條線停下來處理，而且每次 `timeout` 或重新 wait 之前，都要逐條 `hc get` 補查。`hc ls` / `hc get` 才是狀態的依據。
 - `children` 包含主 session 用 hc 開的**所有** terminal（例如背景跑的 build）；只處理本次調度的線名。

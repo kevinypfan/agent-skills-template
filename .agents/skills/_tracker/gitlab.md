@@ -100,6 +100,17 @@ glab mr note <N> --message "$(cat <file>)"   # 長內文先寫暫存檔（glab �
 glab api user | python3 -c "import sys,json;print(json.load(sys.stdin)['username'])"
 ```
 
+## 判斷帳號是不是 bot
+
+```bash
+glab api "users/<author.id>" | python3 -c "import sys,json;print(json.load(sys.stdin).get('bot') is True)"
+```
+
+- note 的 `author` 沒有 `bot` 欄位，要用 `author.id` 另查；同一個帳號查一次就好。
+- project／group access token 的帳號（`project_<id>_bot_…`、`group_<id>_bot_…`）會回 `True`。不要只比對帳號名：一般使用者也能取類似的名字。
+- 輸出不是 `True`（含查詢失敗、沒有這個欄位）→ 當成人。
+- CI 用個人帳號的 token 留言時，這裡會是 `False`，照人的意見處理。
+
 ## token 權限
 
 ```bash

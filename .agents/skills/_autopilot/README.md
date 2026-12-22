@@ -91,7 +91,7 @@
 1. 先停下目前這一步，不發佈手上的稿件；先前的「建議合併」作廢。還沒 push 的修法先處理完。
 2. 只在工作樹反向修改**選定的修法**，不改寫歷史、不先 commit（驗證閘門才看得到變更）。同一個 commit 常混有其他修法或功能本體，只有整個 commit 都要還原時才用 `git revert --no-commit <sha>`。看 `git diff` 確認只含選定的部分；拆不開或有衝突就停下問。跑 `test_command` 與 `lint_command`。
 3. 呼叫 skill `commit-push-pr`，參數為「PR 已存在，採追加 comment；這是回應 review 的追加變更；PR <編號>，第 <N> 輪；還原：<修法>（原 commit <sha>）；由 autopilot 串接（fix）」。有這段參數，它推完不會自己串 `review-pr`。
-4. 補一則 `## Review 處置（第 N 輪，對應 summary:<comment id>）`，N 與 comment id 取最初提出該 finding 的那則總結；自審修法沒有對應的 finding，用不帶「對應」的標題，寫修法名稱。把對應的 finding 記為「不採納（使用者決定還原：<理由>）」。同一條 finding 有多則處置時以最晚的為準；使用者的決定視為理由成立，之後各輪不再重提，但總結要列為已知風險。`review-pr` 要讀**所有輪次**中標為「使用者決定還原」的處置，不只上一輪。
+4. 補一則 `## Review 處置（第 N 輪，對應 summary:<comment id>）`，N 與 comment id 取最初提出該 finding 的那則總結；自審修法沒有對應的 finding，用不帶「對應」的標題，寫修法名稱。把對應的 finding 記為「不採納（使用者決定還原：<理由>）」。同一條 finding 有多則處置時以最晚的為準；使用者的決定視為理由成立，之後各輪不再重提，但總結要列為已知風險。`review-pr` 要讀**所有輪次**中標為「使用者決定還原」的處置，不只上一輪；只認自己帳號留的。
 5. 呼叫 skill `review-pr` 一次，審新的 head。輪數上限照算。
 
 ## 他人意見的判定

@@ -10,7 +10,7 @@
 | worker | `worker.md` | `.claude/agents/worker.md`（sonnet） | `.codex/agents/worker.toml`（中 effort） | ✓ |
 | architect | `architect.md` | `.claude/agents/architect.md`（fable） | `.codex/agents/architect.toml`（高 effort） | ✗ |
 
-原則：**便宜 model 找與做、貴 model 判**。改行為改本體；改 model / effort / 權限改對應 stub。
+原則：**便宜 model 找與做、貴 model 判**。改行為改本體；改 model / effort / 權限改對應 stub（例外：conventions 設了 `adversarial_model` 時，`review-pr` 的 adversarial pass 在 Claude Code 派 `reviewer` 優先用它，stub 的 model 只在沒套用或退回時才用到）。
 stub 裡的 model 名是範例，依預算調整。Claude 端寫別名（`haiku` / `sonnet` / `fable` / `opus`），CLI 自動用該系列最新版、不必維護；Codex 端沒有別名，填 slug（可用清單見 `~/.codex/models_cache.json`），**換代時要手動改**。目前 Codex 配置：scout `gpt-5.6-luna`、runner / worker `gpt-5.6-terra`、reviewer `gpt-5.6-sol`、architect `gpt-6-astra`。
 
 ## 共同守則（各角色本體不再重述）

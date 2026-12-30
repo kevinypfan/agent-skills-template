@@ -54,7 +54,7 @@
 
 ### Adversarial pass
 <!-- 自審或高風險的 PR 才有（其他整段省略）；一旦有過，之後每一輪都要保留。第一句固定寫狀態：「外部 agent／reviewer 已於第 N 輪（審至 <sha>）對整個 PR 跑過」（第 2 輪起沿用歷輪的 N 與 sha，下一輪靠這句判讀，不重跑）；或「未執行」與原因。`adversarial_external: auto` 時改寫兩段：「reviewer：已於第 N 輪（審至 <sha>）跑過；外部 agent：已於第 N 輪跑過／未跑過（原因）／已於第 N 輪補問（結果）」，下一輪靠「已補問」判斷不再問外部。一段加清單：
-     問了誰（外部 agent／reviewer agent（含 adversarial_external=false 或外部不可用；附實際 model，`adversarial_model` 不可用而退回時附原因）／主對話自審）、對整個 PR 或增量、
+     問了誰（外部 agent／reviewer agent（含 adversarial_external=false 或外部不可用；附派工時指定的 model，看得到解析後的 model 才寫實際值、否則標「實際 model 未驗證」；設了 `adversarial_model` 卻沒用上時附原因）／主對話自審）、對整個 PR 或增量、
      屬實併入上方的幾條（標來源）、經查不成立的逐條「宣稱 → 為何不成立」。
      未執行要明寫原因，且結論不得寫「建議合併」。 -->
 

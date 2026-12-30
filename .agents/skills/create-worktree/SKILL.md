@@ -78,6 +78,7 @@ The user input may contain:
 ```bash
 LOCAL=$(git branch --list '<branch-name>' '*/<number>-*')
 REMOTE=$(git ls-remote --heads origin '<branch-name>' '*/<number>-*') || echo "REMOTE_CHECK_FAILED"
+printf 'LOCAL:\n%s\nREMOTE:\n%s\n' "$LOCAL" "$REMOTE"
 ls -d <worktree_root>/issue-<number>-<slug> 2>/dev/null
 git worktree list --porcelain | grep -E '^worktree .*/issue-<number>(-|$)'
 ```

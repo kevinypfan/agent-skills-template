@@ -50,7 +50,7 @@ You **MUST** consider the user input before proceeding (if not empty). The user 
 
 ## Step 0: 讀設定
 
-1. 讀 `.agents/conventions.md`（依該檔「設定來源與優先序」：專案 `.agents/conventions.md` > 個人 `~/.agents/conventions.local.md` > template 預設／推斷）取 `language`、`review_fanout`、`adversarial_external`、`base_branch`、`autopilot`、`autopilot_max_rounds`。
+1. 讀 `.agents/conventions.md`（依該檔「設定來源與優先序」：專案 `.agents/conventions.md` > 個人 `~/.agents/conventions.local.md` > template 預設／推斷）取 `language`、`review_fanout`、`adversarial_external`、`adversarial_model`、`base_branch`、`autopilot`、`autopilot_max_rounds`。
 2. 依 `.agents/skills/_tracker/README.md` 判斷 tracker，讀對應 `.agents/skills/_tracker/<tracker>.md`。下文 **[tracker] 動作** 一律查該檔。
 3. conventions 的 `autopilot` 不是 `off`、參數含「由 autopilot 串接」、或使用者在對話中臨時指定時，讀 `.agents/skills/_autopilot/README.md`，依其「何時生效」判斷本次的有效值（PR 作者要**確定**等於自己帳號才可能生效，在 Step 1 取得作者後才判定、判定前當 `off`，與 Step 1 第 5 點「判不出來當自審」無關）。下文寫「`autopilot` 生效時」的地方照該檔做。
 
@@ -120,6 +120,8 @@ findings 格式與嚴重度沿用 `.agents/roles/reviewer.md`：`[嚴重度] 檔
 - 已跑過 → 不重跑，只有使用者點名要問才再問；增量命中高風險時，由你自己照 `.agents/skills/review-pr/assets/adversarial-prompt.md` 的問法對增量推演，結果寫進 Adversarial pass 區段並註明「本輪增量由主對話自審，外部 agent 未重跑」。
 - 未跑過（所有輪次都未執行、失敗、只跑過增量、或只由主對話自審）→ 本輪觸發條件成立時補跑，對象是**整個 PR**。
 - `adversarial_external` 為 `auto` 時，reviewer 與外部 agent 分開判讀：任一邊跑過就算「已跑過」（不擋收斂、reviewer 不重跑）；但外部 agent 若「未跑過」且沒有「已補問」紀錄、這次也不在冷卻中 → 本輪補問外部一次（整個 PR），結果記成「已於第 N 輪補問（結果）」，之後不論結果都不再問。
+
+**`reviewer` 的 model**：`adversarial_model` 有值且目前在 Claude Code 執行 → 本步驟每次派 `reviewer` 都在 Agent 工具帶 `model: <值>`（覆蓋 agent 定義的 model）；沒設定，或在其他工具（Codex 等）執行 → 不帶，用 agent 定義的 model。只管本步驟，Step 3 分組 fan-out 的 `reviewer` 不套用。值不被接受或該 model 不可用 → 不帶 `model` 重派一次，仍失敗才算 `reviewer` 失敗。總結的 Adversarial pass 區段寫明 `reviewer` 實際用的 model，退回時附原因。換 model 不影響上面的狀態規則：已對整個 PR 跑過就不因此重跑。
 
 做法（依序嘗試，前一個不可用才退下一個）：
 

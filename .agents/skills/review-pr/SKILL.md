@@ -121,7 +121,7 @@ findings 格式與嚴重度沿用 `.agents/roles/reviewer.md`：`[嚴重度] 檔
 - 未跑過（所有輪次都未執行、失敗、只跑過增量、或只由主對話自審）→ 本輪觸發條件成立時補跑，對象是**整個 PR**。
 - `adversarial_external` 為 `auto` 時，reviewer 與外部 agent 分開判讀：任一邊跑過就算「已跑過」（不擋收斂、reviewer 不重跑）；但外部 agent 若「未跑過」且沒有「已補問」紀錄、這次也不在冷卻中 → 本輪補問外部一次（整個 PR），結果記成「已於第 N 輪補問（結果）」，之後不論結果都不再問。
 
-**`reviewer` 的 model**：`adversarial_model` 有值且目前在 Claude Code 執行 → 本步驟每次派 `reviewer` 都在 Agent 工具帶 `model: <值>`（覆蓋 agent 定義的 model）；沒設定，或在其他工具（Codex 等）執行 → 不帶，用 agent 定義的 model。只管本步驟，Step 3 分組 fan-out 的 `reviewer` 不套用。值不被接受或該 model 不可用 → 不帶 `model` 重派一次，仍失敗才算 `reviewer` 失敗。總結的 Adversarial pass 區段寫明 `reviewer` 實際用的 model，退回時附原因。換 model 不影響上面的狀態規則：已對整個 PR 跑過就不因此重跑。
+**`reviewer` 的 model**：`adversarial_model` 有值且目前在 Claude Code 執行 → 本步驟每次派 `reviewer` 都在 Agent 工具帶 `model: <值>`（覆蓋 agent 定義的 model）；沒設定、在其他工具（Codex 等）執行，或值和主對話目前的 model 同系列（例如都是 fable，再派一次就少了不同視角）→ 不帶，用 agent 定義的 model；主對話不確定自己的 model 時照帶。只管本步驟，Step 3 分組 fan-out 的 `reviewer` 不套用。帶 `model` 的派工失敗（不論原因）→ 不帶 `model` 重派一次，仍失敗才算 `reviewer` 失敗；退回過的，本輪之後再派 `reviewer`（例如補問）都不帶。總結的 Adversarial pass 區段寫明派工時指定的 model（沒帶就寫「agent 定義」）；看得到 Claude Code 解析後的 model 才一併寫，看不到就標「實際 model 未驗證」，不把指定的值當成實際值。因同系列而沒帶、或退回時附原因。換 model 不影響上面的狀態規則：已對整個 PR 跑過就不因此重跑。
 
 做法（依序嘗試，前一個不可用才退下一個）：
 

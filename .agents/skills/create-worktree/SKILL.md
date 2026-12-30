@@ -26,6 +26,7 @@ compatibility: Requires git and glab (GitLab) or gh (GitHub)
 The user input may contain:
 - Issue number (e.g., `123`) or full issue URL
 - Base branch override (default: conventions 的 `base_branch`)
+- 指定的 branch 名稱或 slug（沒給就照 Step 2 產生）
 
 ## Step 0: 讀設定
 
@@ -61,7 +62,7 @@ The user input may contain:
 - 別只寫模組名（`redis`、`api`）或籠統詞（`update`、`fix-bug`）——看不出在做什麼
 - 已經由 prefix 表達的類型（fix / feat）不必在 slug 裡重複，除非去掉後語意不清
 
-**向使用者確認產生的 branch 名稱與目錄名稱**，允許微調 slug 後再繼續（改 slug 時兩者一起改）。
+使用者有指定名稱或 slug 就用它；否則照上面規則產生後**直接進 Step 3，不停下確認**，名稱在 Step 5 回報。
 
 ### Step 3: 檢查衝突
 
@@ -105,6 +106,10 @@ git worktree add -b <branch-name> <worktree_root>/issue-<number>-<slug> origin/<
   cd <worktree_root>/issue-<number>-<slug>
   # 或在新的 agent session 中開啟此目錄
 
+### 想改名（還沒 push、也還沒在裡面開 session 時）
+  git branch -m <branch-name> <new-branch-name>
+  git worktree move <worktree_root>/issue-<number>-<slug> <worktree_root>/issue-<number>-<new-slug>
+
 ### 下一步
 在 worktree 中開啟新 session 後，呼叫 skill `fix-issue`，參數 `<issue_number>`
 ```
@@ -112,7 +117,7 @@ git worktree add -b <branch-name> <worktree_root>/issue-<number>-<slug> origin/<
 ## Important Notes
 
 - **此 skill 只負責建立 worktree 和 branch** — 不做程式碼分析或修改
-- **Branch 與目錄名稱需使用者確認**後才建立
+- **名稱不必確認**：照規則產生就直接建立，建完回報；只有 Step 3 發現 branch 或 worktree 已存在時才停下問
 - 對話語言依 conventions 的 `language`
 - **不自動 push branch** — 留給後續工作流程處理
 - **若目錄已存在**，提示使用者處理方式
